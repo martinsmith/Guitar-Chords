@@ -1,0 +1,32 @@
+---
+import App from '../components/App.tsx';
+import '../styles/global.css';
+
+export const prerender = true;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Guitar Practice</title>
+		<meta name="description" content="Practise guitar chord changes in time, with a metronome, strumming patterns and streaks." />
+		<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="apple-mobile-web-app-title" content="Guitar" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+		<link rel="manifest" href="/manifest.webmanifest" />
+	</head>
+	<body>
+		<App client:only="react" />
+		<noscript>Guitar Practice needs JavaScript turned on.</noscript>
+		<script>
+			if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+		</script>
+	</body>
+</html>

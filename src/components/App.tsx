@@ -1,0 +1,441 @@
+import { useEffect, useMemo, useState } from 'react';
+import { chordPresets, chords as allChords, type Chord } from '../lib/chords.ts';
+import {
+	addSession,
+	BARS,
+	BEATS_PER_CHORD,
+	clearAll,
+	dayKey,
+	defaults,
+	formatTime,
+	loadHistory,
+	loadSettings,
+	saveSettings,
+	streaks,
+	TEMPO,
+	type SessionLog,
+	type Settings
+} from '../lib/store.ts';
+import { BEATS_PER_BAR, strumPatterns } from '../lib/timing.ts';
+import { ChordDiagram } from './ChordDiagram.tsx';
+import { Session } from './Session.tsx';
+import { Group, Icon, Segmented, Switch } from './ui.tsx';
+
+type Tab = 'practice' | 'library' | 'history' | 'settings';
+type Update = (patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => void;
+
+const byId = new Map(allChords.map((c) => [c.id, c]));
+const TABS: { id: Tab; label: string }[] = [
+	{ id: 'practice', label: 'Practice' },
+	{ id: 'library', label: 'Library' },
+	{ id: 'history', label: 'History' },
+	{ id: 'settings', label: 'Settings' }
+];
+
+export default function App() {
+	const [settings, setSettings] = useState(loadSettings);
+	const [history, setHistory] = useState(loadHistory);
+	const [tab, setTab] = useState<Tab>('practice');
+	const [audio, setAudio] = useState<AudioContext | null>(null);
+
+	useEffect(() => saveSettings(settings), [settings]);
+	useEffect(() => document.documentElement.style.setProperty('--tint', settings.accent), [settings.accent]);
+
+	const update: Update = (patch) => setSettings((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
+	const selected = settings.chordIds.map((id) => byId.get(id)).filter((c): c is Chord => !!c);
+
+	const start = () => {
+		// Created inside the tap so iOS allows sound.
+		const ctx = new AudioContext();
+		ctx.resume();
+		setAudio(ctx);
+	};
+
+	return (
+		<>
+			<main className="screen" inert={!!audio}>
+				{tab === 'practice' && <PracticeTab settings={settings} chords={selected} update={update} onStart={start} onAdd={() => setTab('library')} />}
+				{tab === 'library' && <LibraryTab settings={settings} update={update} />}
+				{tab === 'history' && <HistoryTab history={history} />}
+				{tab === 'settings' && (
+					<SettingsTab
+						settings={settings}
+						update={update}
+						onReset={() => {
+							clearAll();
+							setSettings(defaults);
+							setHistory([]);
+						}}
+					/>
+				)}
+			</main>
+			<nav className="tabbar" aria-label="Sections" inert={!!audio}>
+				{TABS.map((t) => (
+					<button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+						<Icon name={t.id} />
+						<span>{t.label}</span>
+					</button>
+				))}
+			</nav>
+			{audio && (
+				<Session
+					ctx={audio}
+					settings={settings}
+					chords={selected}
+					onLog={(log) => setHistory(addSession(log))}
+					onClose={() => setAudio(null)}
+					streak={streaks(history.map((h) => dayKey(new Date(h.at))), dayKey(new Date())).current}
+				/>
+			)}
+		</>
+	);
+}
+
+function PracticeTab({
+	settings,
+	chords,
+	update,
+	onStart,
+	onAdd
+}: {
+	settings: Settings;
+	chords: Chord[];
+	update: Update;
+	onStart: () => void;
+	onAdd: () => void;
+}) {
+	const { bpm, bars } = settings;
+	const move = (from: number, to: number) =>
+		update((s) => {
+			const ids = [...s.chordIds];
+			ids.splice(to, 0, ...ids.splice(from, 1));
+			return { chordIds: ids };
+		});
+	const setBpm = (v: number) => update({ bpm: Math.min(TEMPO.max, Math.max(TEMPO.min, v)) });
+
+	const drag = (e: React.PointerEvent<HTMLButtonElement>, index: number) => {
+		const handle = e.currentTarget;
+		const row = handle.closest('li')!;
+		const height = row.getBoundingClientRect().height;
+		const startY = e.clientY;
+		let at = index;
+		handle.setPointerCapture(e.pointerId);
+		row.classList.add('dragging');
+		const onMove = (ev: PointerEvent) => {
+			const to = Math.min(chords.length - 1, Math.max(0, index + Math.round((ev.clientY - startY) / height)));
+			if (to !== at) move(at, (at = to));
+		};
+		const onUp = () => {
+			row.classList.remove('dragging');
+			handle.removeEventListener('pointermove', onMove);
+		};
+		handle.addEventListener('pointermove', onMove);
+		handle.addEventListener('pointerup', onUp, { once: true });
+		handle.addEventListener('pointercancel', onUp, { once: true });
+	};
+
+	return (
+		<>
+			<header className="large-title">
+				<h1>Practice</h1>
+			</header>
+
+			<div className="presets" aria-label="Chord sets">
+				{chordPresets.map((p) => (
+					<button key={p.id} type="button" className="pill" onClick={() => update({ chordIds: p.chordIds })}>
+						{p.name}
+					</button>
+				))}
+			</div>
+
+			<Group
+				header={`Chords (${chords.length})`}
+				footer={settings.random ? 'Random order is on, so chords play in a shuffled order.' : 'Drag the handle to change the order.'}
+			>
+				<ul className="chord-list">
+					{chords.map((c, i) => (
+						<li key={c.id} className="row">
+							<button type="button" className="remove" aria-label={`Remove ${c.name}`} onClick={() => update((s) => ({ chordIds: s.chordIds.filter((id) => id !== c.id) }))}>
+								<Icon name="minus" size={14} />
+							</button>
+							<ChordDiagram chord={c} lefty={settings.lefty} size={34} />
+							<span className="grow chord-name">{c.name}</span>
+							<button
+								type="button"
+								className="grip"
+								aria-label={`Move ${c.name}. Use up and down arrow keys`}
+								onPointerDown={(e) => drag(e, i)}
+								onKeyDown={(e) => {
+									const to = i + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0);
+									if (to !== i && to >= 0 && to < chords.length) {
+										e.preventDefault();
+										move(i, to);
+									}
+								}}
+							>
+								<Icon name="grip" size={20} />
+							</button>
+						</li>
+					))}
+					<li>
+						<button type="button" className="row add" onClick={onAdd}>
+							<Icon name="plus" size={20} /> Add chords
+						</button>
+					</li>
+				</ul>
+			</Group>
+
+			<Group header="Tempo">
+				<div className="row tempo">
+					<button type="button" className="round" aria-label="Slower" onClick={() => setBpm(bpm - 1)}>
+						<Icon name="minus" size={18} />
+					</button>
+					<output aria-live="polite">
+						<strong>{bpm}</strong> BPM
+					</output>
+					<button type="button" className="round" aria-label="Faster" onClick={() => setBpm(bpm + 1)}>
+						<Icon name="plus" size={18} />
+					</button>
+				</div>
+				<div className="row">
+					<input type="range" aria-label="Tempo" min={TEMPO.min} max={TEMPO.max} value={bpm} onChange={(e) => setBpm(+e.target.value)} />
+				</div>
+			</Group>
+
+			<Group header="Beats per chord">
+				<div className="row">
+					<Segmented label="Beats per chord" options={BEATS_PER_CHORD} value={settings.beatsPerChord} onChange={(v) => update({ beatsPerChord: v })} />
+				</div>
+			</Group>
+
+			<Group header="Length in bars" footer={`${bars} bars at ${bpm} BPM takes about ${formatTime((bars * BEATS_PER_BAR * 60) / bpm)}.`}>
+				<div className="row">
+					<Segmented label="Length in bars" options={BARS} value={bars} onChange={(v) => update({ bars: v })} />
+				</div>
+			</Group>
+
+			<Group>
+				<label className="row">
+					<span className="grow">Strumming pattern</span>
+					<select value={settings.pattern} onChange={(e) => update({ pattern: e.target.value })}>
+						{strumPatterns.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}
+							</option>
+						))}
+					</select>
+				</label>
+				<Switch label="Metronome" checked={settings.metronome} onChange={(v) => update({ metronome: v })} />
+				<Switch label="Random order" checked={settings.random} onChange={(v) => update({ random: v })} />
+			</Group>
+
+			<div className="start-bar">
+				<button type="button" className="btn-primary" disabled={!chords.length} onClick={onStart}>
+					<Icon name="play" size={20} /> {chords.length ? 'Start practice' : 'Add a chord to start'}
+				</button>
+			</div>
+		</>
+	);
+}
+
+const CATEGORIES: [string, RegExp][] = [
+	['Major', /^[A-G]$/],
+	['Minor', /^[A-G]m$/],
+	['Dominant 7th', /^[A-G]7$/],
+	['Major 7th', /maj7$/],
+	['Minor 7th', /m7$/],
+	['Suspended', /sus/],
+	['Add9', /add9$/],
+	['Power chords', /5$/],
+	['6th', /6$/],
+	['Diminished', /dim$/],
+	['Augmented', /aug$/]
+];
+
+function LibraryTab({ settings, update }: { settings: Settings; update: Update }) {
+	const [query, setQuery] = useState('');
+	const groups = useMemo(() => {
+		const q = query.trim().toLowerCase();
+		const matches = allChords.filter((c) => c.name.toLowerCase().includes(q));
+		const categoryOf = (c: Chord) => CATEGORIES.find(([, re]) => re.test(c.name))?.[0];
+		return CATEGORIES.map(([name]) => [name, matches.filter((c) => categoryOf(c) === name)] as const).filter(([, list]) => list.length);
+	}, [query]);
+	const toggle = (id: number) =>
+		update((s) => ({ chordIds: s.chordIds.includes(id) ? s.chordIds.filter((x) => x !== id) : [...s.chordIds, id] }));
+
+	return (
+		<>
+			<header className="large-title">
+				<h1>Library</h1>
+				<label className="search">
+					<Icon name="search" size={16} />
+					<input type="search" placeholder="Search chords" aria-label="Search chords" value={query} onChange={(e) => setQuery(e.target.value)} />
+				</label>
+				<p className="subtitle">
+					{settings.chordIds.length} selected · tap a chord to add or remove it
+				</p>
+			</header>
+			{groups.map(([name, list]) => (
+				<section key={name} className="group">
+					<h2 className="group-header">{name}</h2>
+					<div className="chord-grid">
+						{list.map((c) => {
+							const on = settings.chordIds.includes(c.id);
+							return (
+								<button key={c.id} type="button" className="chord-card" aria-pressed={on} aria-label={c.name} onClick={() => toggle(c.id)}>
+									<span className="chord-card-name">{c.name}</span>
+									<ChordDiagram chord={c} lefty={settings.lefty} size={96} />
+									{on && (
+										<span className="badge" aria-hidden>
+											<Icon name="check" size={14} />
+										</span>
+									)}
+								</button>
+							);
+						})}
+					</div>
+				</section>
+			))}
+			{!groups.length && <p className="empty">No chords match “{query}”.</p>}
+		</>
+	);
+}
+
+function HistoryTab({ history }: { history: SessionLog[] }) {
+	const today = new Date();
+	const days = history.map((h) => dayKey(new Date(h.at)));
+	const { current, best } = streaks(days, dayKey(today));
+	const practiced = new Set(days);
+	const week = Array.from({ length: 7 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + i));
+	const total = history.reduce((sum, h) => sum + h.seconds, 0);
+
+	return (
+		<>
+			<header className="large-title">
+				<h1>History</h1>
+			</header>
+			<div className="stats">
+				<div className="stat">
+					<span className="stat-label">Current streak</span>
+					<strong>{current}</strong> {current === 1 ? 'day' : 'days'}
+				</div>
+				<div className="stat">
+					<span className="stat-label">Best streak</span>
+					<strong>{best}</strong> {best === 1 ? 'day' : 'days'}
+				</div>
+				<div className="stat">
+					<span className="stat-label">Practice time</span>
+					<strong>{formatTime(total)}</strong>
+				</div>
+				<div className="stat">
+					<span className="stat-label">Sessions</span>
+					<strong>{history.length}</strong>
+				</div>
+			</div>
+			<Group header="Last 7 days">
+				<ol className="week">
+					{week.map((d) => {
+						const on = practiced.has(dayKey(d));
+						return (
+							<li key={dayKey(d)} className={on ? 'on' : ''}>
+								<span className="dot" aria-hidden>
+									{on && <Icon name="check" size={14} />}
+								</span>
+								<span>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+								<span className="sr-only">
+									{d.toLocaleDateString(undefined, { weekday: 'long' })}: {on ? 'practised' : 'no practice'}
+								</span>
+							</li>
+						);
+					})}
+				</ol>
+			</Group>
+			<Group header="Recent sessions">
+				{history.length ? (
+					<ul>
+						{history.slice(0, 30).map((h) => (
+							<li key={h.at} className="row session-row">
+								<div className="grow">
+									<div>{h.chords.join(' · ')}</div>
+									<div className="secondary">
+										{new Date(h.at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
+									</div>
+								</div>
+								<div className="secondary right">
+									{formatTime(h.seconds)}
+									<br />
+									{h.bpm} BPM
+								</div>
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className="row secondary">No sessions yet. Finish a session and it will appear here.</p>
+				)}
+			</Group>
+		</>
+	);
+}
+
+const COLORS = [
+	['Blue', '#007AFF'],
+	['Indigo', '#5856D6'],
+	['Purple', '#AF52DE'],
+	['Pink', '#FF2D55'],
+	['Red', '#FF3B30'],
+	['Orange', '#FF9500'],
+	['Green', '#34C759'],
+	['Teal', '#30B0C7']
+];
+
+function SettingsTab({ settings, update, onReset }: { settings: Settings; update: Update; onReset: () => void }) {
+	return (
+		<>
+			<header className="large-title">
+				<h1>Settings</h1>
+			</header>
+			<Group footer="Flips the chord diagrams so the low E string is on the right.">
+				<Switch label="Left-handed" checked={settings.lefty} onChange={(v) => update({ lefty: v })} />
+			</Group>
+			<Group header="Accent colour">
+				<div className="row swatches" role="radiogroup" aria-label="Accent colour">
+					{COLORS.map(([name, hex]) => (
+						<button
+							key={hex}
+							type="button"
+							role="radio"
+							aria-checked={settings.accent.toUpperCase() === hex}
+							aria-label={name}
+							style={{ background: hex }}
+							onClick={() => update({ accent: hex })}
+						/>
+					))}
+				</div>
+			</Group>
+			<Group header="Metronome volume">
+				<div className="row">
+					<Icon name="mute" size={18} />
+					<input
+						type="range"
+						aria-label="Metronome volume"
+						min={0}
+						max={1}
+						step={0.05}
+						value={settings.volume}
+						onChange={(e) => update({ volume: +e.target.value })}
+					/>
+					<Icon name="sound" size={18} />
+				</div>
+			</Group>
+			<Group footer="Guitar Practice 2.0">
+				<button
+					type="button"
+					className="row destructive"
+					onClick={() => confirm('Reset all settings and delete your practice history?') && onReset()}
+				>
+					Reset settings and history
+				</button>
+			</Group>
+		</>
+	);
+}
