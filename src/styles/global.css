@@ -17,7 +17,8 @@
 	--radius: 10px;
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
 	--tabbar-h: calc(50px + var(--safe-bottom));
-	--spring: cubic-bezier(0.32, 0.72, 0, 1);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -120,6 +121,34 @@ ol {
 	margin: 0 auto;
 	padding: env(safe-area-inset-top, 0px) max(env(safe-area-inset-right), 0px) calc(var(--tabbar-h) + 104px)
 		max(env(safe-area-inset-left), 0px);
+}
+
+.screen {
+	animation: fade-in 160ms ease-out;
+}
+
+.navbar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 9;
+	display: grid;
+	place-items: end center;
+	height: calc(44px + env(safe-area-inset-top, 0px));
+	padding-bottom: 11px;
+	font-weight: 600;
+	background: var(--bar);
+	-webkit-backdrop-filter: blur(20px) saturate(180%);
+	backdrop-filter: blur(20px) saturate(180%);
+	border-bottom: 0.5px solid var(--separator);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 150ms ease;
+}
+
+.navbar.shown {
+	opacity: 1;
 }
 
 .large-title {
@@ -244,7 +273,7 @@ select {
 	background: var(--fill-strong);
 	position: relative;
 	cursor: pointer;
-	transition: background 0.25s;
+	transition: background 250ms ease;
 }
 
 .switch::after {
@@ -257,7 +286,7 @@ select {
 	border-radius: 50%;
 	background: #fff;
 	box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 3px 1px rgba(0, 0, 0, 0.06);
-	transition: transform 0.3s var(--spring);
+	transition: transform 250ms var(--ease-drawer);
 }
 
 .switch:checked {
@@ -288,7 +317,7 @@ select {
 	border-radius: 7px;
 	background: var(--elevated);
 	box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
-	transition: transform 0.3s var(--spring);
+	transition: transform 250ms var(--ease-drawer);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -325,7 +354,7 @@ input[type='range'] {
 	border-radius: 50%;
 	background: var(--fill);
 	color: var(--tint);
-	transition: transform 0.1s;
+	transition: transform 160ms var(--ease-out);
 }
 
 .round:active,
@@ -333,7 +362,11 @@ input[type='range'] {
 .btn-primary:active,
 .chord-card:active,
 .play:active {
-	transform: scale(0.96);
+	transform: scale(0.97);
+}
+
+.remove:active {
+	transform: scale(0.9);
 }
 
 .btn-primary {
@@ -347,7 +380,8 @@ input[type='range'] {
 	background: var(--tint);
 	color: #fff;
 	font-weight: 600;
-	transition: transform 0.1s, opacity 0.2s;
+	box-shadow: 0 6px 18px color-mix(in srgb, var(--tint) 32%, transparent);
+	transition: transform 160ms var(--ease-out), opacity 200ms ease;
 }
 
 .pill {
@@ -358,7 +392,7 @@ input[type='range'] {
 	color: var(--tint);
 	font-size: 15px;
 	font-weight: 500;
-	transition: transform 0.1s;
+	transition: transform 160ms var(--ease-out);
 }
 
 /* ---------- Practice tab ---------- */
@@ -385,6 +419,10 @@ input[type='range'] {
 	flex: none;
 }
 
+.chord-list .chord-name {
+	font-size: 20px;
+}
+
 .chord-name {
 	font-weight: 600;
 }
@@ -394,6 +432,7 @@ input[type='range'] {
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 	z-index: 1;
 	transform: scale(1.02);
+	transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
 }
 
 .remove {
@@ -405,6 +444,7 @@ input[type='range'] {
 	border-radius: 50%;
 	background: var(--red);
 	color: #fff;
+	transition: transform 160ms var(--ease-out);
 }
 
 .grip {
@@ -490,7 +530,7 @@ input[type='range'] {
 	border-radius: 14px;
 	background: var(--card);
 	box-shadow: inset 0 0 0 2px transparent;
-	transition: transform 0.1s, box-shadow 0.2s;
+	transition: transform 160ms var(--ease-out), box-shadow 200ms ease;
 }
 
 .chord-card[aria-pressed='true'] {
@@ -512,6 +552,12 @@ input[type='range'] {
 	border-radius: 50%;
 	background: var(--tint);
 	color: #fff;
+	transition: transform 200ms var(--ease-drawer), opacity 200ms ease;
+
+	@starting-style {
+		opacity: 0;
+		transform: scale(0.7);
+	}
 }
 
 /* ---------- Chord diagram ---------- */
@@ -579,6 +625,15 @@ input[type='range'] {
 	display: block;
 	font-size: 13px;
 	margin-bottom: 2px;
+}
+
+.stat.lead {
+	background: var(--tint);
+	color: rgba(255, 255, 255, 0.85);
+}
+
+.stat.lead strong {
+	color: #fff;
 }
 
 .stat strong {
@@ -657,8 +712,8 @@ input[type='range'] {
 	height: var(--tabbar-h);
 	padding-bottom: var(--safe-bottom);
 	background: var(--bar);
-	backdrop-filter: blur(20px) saturate(180%);
 	-webkit-backdrop-filter: blur(20px) saturate(180%);
+	backdrop-filter: blur(20px) saturate(180%);
 	border-top: 0.5px solid var(--separator);
 }
 
@@ -673,7 +728,15 @@ input[type='range'] {
 	font-size: 10px;
 	font-weight: 500;
 	letter-spacing: 0.1px;
-	color: #999;
+	color: var(--secondary);
+}
+
+.tabbar button svg {
+	transition: transform 160ms var(--ease-out);
+}
+
+.tabbar button:active svg {
+	transform: scale(0.9);
 }
 
 .tabbar button[aria-current='page'] {
@@ -688,14 +751,50 @@ input[type='range'] {
 	z-index: 20;
 	display: flex;
 	flex-direction: column;
-	background: var(--bg);
 	padding: env(safe-area-inset-top, 0px) 0 calc(var(--safe-bottom) + 24px);
-	animation: sheet-up 0.45s var(--spring);
+	background: radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--tint) 14%, var(--bg)), var(--bg) 70%);
+	animation: sheet-up 400ms var(--ease-drawer);
+}
+
+.session.leaving {
+	animation: sheet-down 220ms var(--ease-out) forwards;
+	pointer-events: none;
 }
 
 @keyframes sheet-up {
 	from {
 		transform: translateY(100%);
+	}
+}
+
+@keyframes sheet-down {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes fade-out {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.85);
+	}
+}
+
+@keyframes draw {
+	to {
+		stroke-dashoffset: 0;
 	}
 }
 
@@ -741,6 +840,14 @@ input[type='range'] {
 	width: min(72vw, 300px, 42dvh);
 }
 
+.now .diagram {
+	padding: 14px 14px 6px;
+	box-sizing: content-box;
+	border-radius: 22px;
+	background: var(--card);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.1);
+}
+
 .now-name {
 	margin: 0 0 8px;
 	font-size: 64px;
@@ -751,7 +858,7 @@ input[type='range'] {
 }
 
 .now .diagram {
-	width: 100%;
+	width: calc(100% - 28px);
 }
 
 .now .diagram .finger {
@@ -866,6 +973,7 @@ input[type='range'] {
 	line-height: 1;
 	color: var(--tint);
 	font-variant-numeric: tabular-nums;
+	animation: pop 200ms var(--ease-out);
 }
 
 .session-controls {
@@ -882,7 +990,8 @@ input[type='range'] {
 	border-radius: 50%;
 	background: var(--tint);
 	color: #fff;
-	transition: transform 0.1s;
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--tint) 35%, transparent);
+	transition: transform 160ms var(--ease-out);
 }
 
 .done {
@@ -912,6 +1021,17 @@ input[type='range'] {
 	border-radius: 50%;
 	background: var(--green);
 	color: #fff;
+	animation: pop 400ms var(--ease-drawer) both;
+}
+
+.done-check path {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: draw 300ms 150ms var(--ease-out) forwards;
+}
+
+.done > :not(.done-check) {
+	animation: fade-in 250ms 100ms ease-out both;
 }
 
 .done-stats {
@@ -929,11 +1049,39 @@ input[type='range'] {
 	color: var(--secondary);
 }
 
+/* Reduced motion keeps fades, drops movement. */
 @media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms !important;
-		transition-duration: 0.01ms !important;
+	.session {
+		animation-name: fade-in;
+	}
+
+	.session.leaving {
+		animation-name: fade-out;
+	}
+
+	.countdown,
+	.done-check {
+		animation-name: fade-in;
+	}
+
+	.done-check path {
+		animation: none;
+		stroke-dashoffset: 0;
+	}
+
+	.segmented .thumb,
+	.switch::after,
+	.badge {
+		transition: none;
+	}
+
+	.round:active,
+	.pill:active,
+	.btn-primary:active,
+	.chord-card:active,
+	.play:active,
+	.remove:active,
+	.tabbar button:active svg {
+		transform: none;
 	}
 }

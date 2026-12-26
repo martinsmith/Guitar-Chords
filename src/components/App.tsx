@@ -19,7 +19,7 @@ import {
 import { BEATS_PER_BAR, strumPatterns } from '../lib/timing.ts';
 import { ChordDiagram } from './ChordDiagram.tsx';
 import { Session } from './Session.tsx';
-import { Group, Icon, Segmented, Switch } from './ui.tsx';
+import { Group, Icon, LargeTitle, Segmented, Switch } from './ui.tsx';
 
 type Tab = 'practice' | 'library' | 'history' | 'settings';
 type Update = (patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => void;
@@ -37,6 +37,7 @@ export default function App() {
 	const [history, setHistory] = useState(loadHistory);
 	const [tab, setTab] = useState<Tab>('practice');
 	const [audio, setAudio] = useState<AudioContext | null>(null);
+	const [leaving, setLeaving] = useState(false);
 
 	useEffect(() => saveSettings(settings), [settings]);
 	useEffect(() => document.documentElement.style.setProperty('--tint', settings.accent), [settings.accent]);
@@ -51,9 +52,18 @@ export default function App() {
 		setAudio(ctx);
 	};
 
+	const closeSession = () => {
+		if (leaving) return;
+		setLeaving(true);
+		setTimeout(() => {
+			setAudio(null);
+			setLeaving(false);
+		}, 220);
+	};
+
 	return (
 		<>
-			<main className="screen" inert={!!audio}>
+			<main key={tab} className="screen" inert={!!audio}>
 				{tab === 'practice' && <PracticeTab settings={settings} chords={selected} update={update} onStart={start} onAdd={() => setTab('library')} />}
 				{tab === 'library' && <LibraryTab settings={settings} update={update} />}
 				{tab === 'history' && <HistoryTab history={history} />}
@@ -83,7 +93,8 @@ export default function App() {
 					settings={settings}
 					chords={selected}
 					onLog={(log) => setHistory(addSession(log))}
-					onClose={() => setAudio(null)}
+					leaving={leaving}
+					onClose={closeSession}
 					streak={streaks(history.map((h) => dayKey(new Date(h.at))), dayKey(new Date())).current}
 				/>
 			)}
@@ -136,9 +147,7 @@ function PracticeTab({
 
 	return (
 		<>
-			<header className="large-title">
-				<h1>Practice</h1>
-			</header>
+			<LargeTitle title="Practice" />
 
 			<div className="presets" aria-label="Chord sets">
 				{chordPresets.map((p) => (
@@ -158,7 +167,7 @@ function PracticeTab({
 							<button type="button" className="remove" aria-label={`Remove ${c.name}`} onClick={() => update((s) => ({ chordIds: s.chordIds.filter((id) => id !== c.id) }))}>
 								<Icon name="minus" size={14} />
 							</button>
-							<ChordDiagram chord={c} lefty={settings.lefty} size={34} />
+							<ChordDiagram chord={c} lefty={settings.lefty} size={46} />
 							<span className="grow chord-name">{c.name}</span>
 							<button
 								type="button"
@@ -265,8 +274,7 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 
 	return (
 		<>
-			<header className="large-title">
-				<h1>Library</h1>
+			<LargeTitle title="Library">
 				<label className="search">
 					<Icon name="search" size={16} />
 					<input type="search" placeholder="Search chords" aria-label="Search chords" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -274,7 +282,7 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 				<p className="subtitle">
 					{settings.chordIds.length} selected · tap a chord to add or remove it
 				</p>
-			</header>
+			</LargeTitle>
 			{groups.map(([name, list]) => (
 				<section key={name} className="group">
 					<h2 className="group-header">{name}</h2>
@@ -311,11 +319,9 @@ function HistoryTab({ history }: { history: SessionLog[] }) {
 
 	return (
 		<>
-			<header className="large-title">
-				<h1>History</h1>
-			</header>
+			<LargeTitle title="History" />
 			<div className="stats">
-				<div className="stat">
+				<div className="stat lead">
 					<span className="stat-label">Current streak</span>
 					<strong>{current}</strong> {current === 1 ? 'day' : 'days'}
 				</div>
@@ -391,9 +397,7 @@ const COLORS = [
 function SettingsTab({ settings, update, onReset }: { settings: Settings; update: Update; onReset: () => void }) {
 	return (
 		<>
-			<header className="large-title">
-				<h1>Settings</h1>
-			</header>
+			<LargeTitle title="Settings" />
 			<Group footer="Flips the chord diagrams so the low E string is on the right.">
 				<Switch label="Left-handed" checked={settings.lefty} onChange={(v) => update({ lefty: v })} />
 			</Group>

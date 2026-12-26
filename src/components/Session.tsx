@@ -11,11 +11,12 @@ interface Props {
 	settings: Settings;
 	chords: Chord[];
 	streak: number;
+	leaving: boolean;
 	onLog: (log: SessionLog) => void;
 	onClose: () => void;
 }
 
-export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props) {
+export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose }: Props) {
 	const { bpm, beatsPerChord, bars, lefty } = settings;
 	const totalBeats = bars * BEATS_PER_BAR;
 	const [sequence] = useState(() => buildSequence(chords, Math.ceil(totalBeats / beatsPerChord), settings.random));
@@ -97,9 +98,15 @@ export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props
 		return () => window.removeEventListener('keydown', onKey);
 	});
 
+	/** Silences the click right away; the sheet takes a moment to slide out. */
+	const leave = () => {
+		track.current?.pause();
+		onClose();
+	};
+
 	const end = () => {
 		log(pos.phase === 'countIn' ? 0 : pos.beat);
-		onClose();
+		leave();
 	};
 
 	const playing = pos.phase !== 'countIn';
@@ -109,7 +116,7 @@ export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props
 
 	if (summary || pos.phase === 'done') {
 		return (
-			<div className="session" role="dialog" aria-modal="true" aria-labelledby="done-title">
+			<div className={leaving ? 'session leaving' : 'session'} role="dialog" aria-modal="true" aria-labelledby="done-title">
 				<div className="done">
 					<span className="done-check" aria-hidden>
 						<Icon name="check" size={44} />
@@ -122,7 +129,7 @@ export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props
 						<div className="row"><dt>Tempo</dt><dd>{bpm} BPM</dd></div>
 						<div className="row"><dt>Chord changes</dt><dd>{sequence.length - 1}</dd></div>
 					</dl>
-					<button type="button" className="btn-primary" onClick={onClose} autoFocus>
+					<button type="button" className="btn-primary" onClick={leave} autoFocus>
 						Done
 					</button>
 				</div>
@@ -131,7 +138,7 @@ export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props
 	}
 
 	return (
-		<div className="session" role="dialog" aria-modal="true" aria-label="Practice session">
+		<div className={leaving ? 'session leaving' : 'session'} role="dialog" aria-modal="true" aria-label="Practice session">
 			<header className="session-bar">
 				<button type="button" className="round" aria-label="End session" onClick={end}>
 					<Icon name="close" size={18} />
@@ -181,7 +188,7 @@ export function Session({ ctx, settings, chords, streak, onLog, onClose }: Props
 						)}
 					</>
 				) : (
-					<div className="countdown" aria-live="assertive">
+					<div key={pos.countdown} className="countdown" aria-live="assertive">
 						{pos.countdown}
 					</div>
 				)}

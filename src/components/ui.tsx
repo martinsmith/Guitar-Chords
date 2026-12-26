@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
 	return (
@@ -35,6 +35,28 @@ export function Segmented<T extends string | number>({
 	);
 }
 
+/** iOS large title that collapses into a translucent nav bar once it scrolls out of view. */
+export function LargeTitle({ title, children }: { title: string; children?: ReactNode }) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	const [collapsed, setCollapsed] = useState(false);
+	useEffect(() => {
+		const io = new IntersectionObserver(([e]) => setCollapsed(!e.isIntersecting), { rootMargin: '-44px 0px 0px 0px' });
+		io.observe(heading.current!);
+		return () => io.disconnect();
+	}, []);
+	return (
+		<>
+			<div className={collapsed ? 'navbar shown' : 'navbar'} aria-hidden>
+				{title}
+			</div>
+			<header className="large-title">
+				<h1 ref={heading}>{title}</h1>
+				{children}
+			</header>
+		</>
+	);
+}
+
 export function Group({ header, footer, children }: { header?: string; footer?: ReactNode; children: ReactNode }) {
 	return (
 		<section className="group">
@@ -63,7 +85,7 @@ const paths = {
 	grip: <path d="M4 8h16M4 12h16M4 16h16" />,
 	minus: <path d="M6 12h12" />,
 	plus: <path d="M12 5v14M5 12h14" />,
-	check: <path d="m5 12 5 5 9-10" />,
+	check: <path d="m5 12 5 5 9-10" pathLength={1} />,
 	search: <path d="m21 21-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" />
 };
 
