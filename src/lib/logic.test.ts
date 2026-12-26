@@ -29,7 +29,7 @@ test('buildSequence: cycles in order, random never repeats back-to-back', () => 
 	seq.forEach((c, i) => i && assert.notEqual(c, seq[i - 1]));
 });
 
-test('strumHighlight: silent in the count-in, fades in on each strum then decays, invisible on the &', () => {
+test('strumHighlight: silent in the count-in, fades in on each beat then decays across the beat, never on the &', () => {
 	const at = (eighths: number, bpm = 60) => strumHighlight(((eighths + 8) * 30) / bpm, bpm); // 8 count-in eighths first
 	assert.deepEqual(strumHighlight(0, 60), { cell: 0, opacity: 0 });
 	assert.deepEqual(at(-0.01), { cell: 0, opacity: 0 });
@@ -37,15 +37,16 @@ test('strumHighlight: silent in the count-in, fades in on each strum then decays
 	const rising = [0.02, 0.04, 0.06].map((e) => at(e).opacity);
 	assert.ok(rising[0] > 0 && rising[0] < rising[1] && rising[1] < rising[2]);
 	assert.ok(Math.abs(at(0.06).opacity - 1) < 1e-9, 'full by the end of the 30 ms fade-in at 60 BPM');
-	const falling = [0.2, 0.5, 0.9].map((e) => at(e).opacity);
-	assert.ok(falling[0] < 1 && falling[0] > falling[1] && falling[1] > falling[2] && falling[2] < 0.05);
-	assert.equal(at(0.5).cell, 0);
-	assert.equal(at(1.04).cell, 1);
-	assert.deepEqual([1.02, 1.06, 1.5].map((e) => at(e).opacity), [0, 0, 0], 'the & never shows');
-	assert.ok(at(2.06).opacity > 0.99 && at(2.06).cell === 2);
-	assert.equal(at(7.5).cell, 7);
+	const falling = [0.2, 0.5, 1, 1.5, 1.95].map((e) => at(e).opacity);
+	assert.ok(falling.every((v, i) => v < 1 && (i === 0 || v < falling[i - 1])));
+	assert.ok(falling[2] > 0.25, 'still clearly visible at the & of the beat');
+	assert.ok(falling[4] < 0.1, 'all but gone when the next beat lands');
+	assert.deepEqual([0.5, 1, 1.5, 1.95].map((e) => at(e).cell), [0, 0, 0, 0], 'stays on the beat cell, never moves to the &');
+	assert.equal(at(2.04).cell, 2);
+	assert.ok(at(2.06).opacity > 0.99);
+	assert.equal(at(7.5).cell, 6);
 	assert.equal(at(8.5).cell, 0);
-	assert.ok(at(0.6, 240).opacity < 0.4 && at(0.15, 240).opacity > 0.5, 'attack shrinks with tempo');
+	assert.ok(at(0.15, 240).opacity > 0.5 && at(1.9, 240).opacity < 0.1, 'attack shrinks with tempo, still spans the beat');
 });
 
 test('streaks: current and best', () => {

@@ -47,21 +47,21 @@ export function clickFor(eighth: number, beatsPerChord: number, metronome: boole
 
 const STRUM_CELLS = BEATS_PER_BAR * 2;
 const ATTACK = 0.03; // seconds to fade in, shortened at fast tempos
-const DECAY = 4; // e-foldings over the rest of the 8th, so it has all but gone when the next strum lands
+const DECAY = 2.5; // e-foldings over the rest of the beat, so it has all but gone when the next beat lands
 
 /**
  * The strum highlight `elapsed` seconds after the first count-in click: which cell (0-7) and how visible it is.
- * It appears at the moment of each strum with a quick fade-in, then dies away like the sound of the strum.
- * Only the beats flash; the '&' cells stay dark. Nothing shows during the count-in.
+ * It appears on each beat with a quick fade-in, then dies away over the rest of the beat like the sound of
+ * the strum. It stays on that beat's cell while fading; the '&' cells never light. Nothing shows in the count-in.
  */
 export function strumHighlight(elapsed: number, bpm: number) {
 	const eighths = (elapsed * bpm) / 30 - COUNT_IN_EIGHTHS;
 	if (eighths < 0) return { cell: 0, opacity: 0 };
-	const whole = Math.floor(eighths);
-	const attack = Math.min(ATTACK * bpm / 30, 0.15); // as a share of the 8th
-	const t = eighths - whole;
+	const beat = Math.floor(eighths / 2);
+	const attack = Math.min((ATTACK * bpm) / 60, 0.15); // as a share of the beat
+	const t = eighths / 2 - beat;
 	const level = t < attack ? t / attack : Math.exp((-DECAY * (t - attack)) / (1 - attack));
-	return { cell: whole % STRUM_CELLS, opacity: whole % 2 ? 0 : level };
+	return { cell: (beat * 2) % STRUM_CELLS, opacity: level };
 }
 
 /** Chord order for the whole session. Random never repeats the same chord twice in a row. */
