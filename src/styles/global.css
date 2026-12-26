@@ -390,7 +390,12 @@ input[type='range'] {
 	color: var(--tint);
 	font-size: 15px;
 	font-weight: 500;
-	transition: transform 160ms var(--ease-out);
+	transition: transform 160ms var(--ease-out), background-color 200ms ease, color 200ms ease;
+}
+
+.pill[aria-pressed='true'] {
+	background: var(--tint);
+	color: #fff;
 }
 
 /* ---------- Practice tab ---------- */
@@ -434,6 +439,7 @@ input[type='range'] {
 /* ---------- Shape picker sheet ---------- */
 
 .sheet {
+	--sheet-bg: var(--bg);
 	inset: auto 0 0;
 	width: min(100%, 560px);
 	max-width: none;
@@ -443,7 +449,7 @@ input[type='range'] {
 	overflow: auto;
 	border: 0;
 	border-radius: 16px 16px 0 0;
-	background: var(--bg);
+	background: var(--sheet-bg);
 	color: var(--label);
 	animation: sheet-up 400ms var(--ease-drawer);
 }
@@ -465,7 +471,12 @@ input[type='range'] {
 	align-items: center;
 	justify-content: space-between;
 	padding: 16px 0 12px;
-	background: var(--bg);
+	background: var(--sheet-bg);
+}
+
+/* A touch lighter than the black page, so the sheet's edge shows; cards stay lighter still. */
+[data-theme='dark'] .sheet {
+	--sheet-bg: #121214;
 }
 
 .sheet-bar h2 {
@@ -526,8 +537,38 @@ input[type='range'] {
 	cursor: grab;
 }
 
-.add {
+.chord-list .add {
+	justify-content: center;
+	gap: 10px;
+	margin: 8px 12px 12px;
+	width: calc(100% - 24px);
+	min-height: 48px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--tint) 14%, var(--card));
 	color: var(--tint);
+	font-size: 17px;
+	font-weight: 600;
+	transition: transform 160ms var(--ease-out);
+}
+
+/* A standalone button, not a list row, so no separator above it. */
+.group-body li.add-item::before,
+.chord-list .add::before {
+	display: none;
+}
+
+.chord-list .add:active {
+	transform: scale(0.97);
+}
+
+.add-icon {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: var(--tint);
+	color: #fff;
 }
 
 .tempo {
@@ -1006,15 +1047,19 @@ input[type='range'] {
 }
 
 .strum {
+	--cell: 38px;
+	--gap: 4px;
+	position: relative;
 	display: grid;
-	grid-template-columns: repeat(8, 38px);
-	gap: 4px;
+	grid-template-columns: repeat(8, var(--cell));
+	gap: var(--gap);
 	padding: 6px;
 	border-radius: 14px;
 	background: var(--card);
 }
 
 .strum li {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -1032,13 +1077,30 @@ input[type='range'] {
 	color: var(--tertiary);
 }
 
-.strum .on {
+/* One highlight that glides between strums; Session.tsx sets --x and opacity every frame from the audio clock. */
+.strum .strum-block {
+	position: absolute;
+	top: 6px;
+	bottom: 6px;
+	left: 6px;
+	width: var(--cell);
+	padding: 0;
 	background: var(--tint);
+	transform: translateX(calc(var(--x, 0) * (var(--cell) + var(--gap))));
+	will-change: transform, opacity;
+}
+
+.strum .on {
 	color: #fff;
 }
 
 .strum .on small {
 	color: rgba(255, 255, 255, 0.8);
+}
+
+.strum .on.and,
+.strum .on.and small {
+	color: var(--label);
 }
 
 .countdown {

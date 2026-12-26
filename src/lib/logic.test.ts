@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSequence, clickFor, positionAt } from './timing.ts';
-import { streaks } from './store.ts';
+import { buildSequence, clickFor, positionAt, strumHighlight } from './timing.ts';
+import { CUSTOM_PACK, defaults, loadSettings, packChordIds, setPackChordIds, streaks, type Settings } from './store.ts';
 import { GROUPS, QUALITIES, chordPresets, chords, groupOf, intervals, rootPitch, shapeOf } from './chords.ts';
 
 test('positionAt: count-in, chord changes, end', () => {
@@ -16,9 +16,9 @@ test('positionAt: count-in, chord changes, end', () => {
 });
 
 test('clickFor: count-in always clicks, accents chord changes, respects mute', () => {
-	assert.deepEqual([0, 1, 2, 4, 6].map((e) => clickFor(e, 2, false)), [2, 0, 1, 1, 1]);
-	assert.deepEqual([8, 9, 10, 12].map((e) => clickFor(e, 2, true)), [2, 0, 1, 2]);
-	assert.equal(clickFor(8, 2, false), 0);
+	assert.deepEqual([0, 1, 2, 4, 6].map((e) => clickFor(e, 2, false)), ['count-first', '', 'count', 'count', 'count']);
+	assert.deepEqual([8, 9, 10, 12].map((e) => clickFor(e, 2, true)), ['accent', '', 'beat', 'accent']);
+	assert.equal(clickFor(8, 2, false), '');
 });
 
 test('buildSequence: cycles in order, random never repeats back-to-back', () => {
@@ -27,6 +27,20 @@ test('buildSequence: cycles in order, random never repeats back-to-back', () => 
 	const seq = buildSequence(['A', 'D'], 50, true);
 	assert.equal(seq.length, 50);
 	seq.forEach((c, i) => i && assert.notEqual(c, seq[i - 1]));
+});
+
+test('strumHighlight: rests on each strum, glides to land on the next, dims on the &, jumps back at the bar end', () => {
+	const at = (eighths: number) => strumHighlight(((eighths + 8) * 30) / 120, 120); // 8 count-in eighths first
+	assert.deepEqual(at(0), { x: 0, opacity: 1 });
+	assert.deepEqual(at(0.5), { x: 0, opacity: 1 });
+	const mid = at(1 - 0.35 / 2);
+	assert.ok(Math.abs(mid.x - 0.5) < 1e-9 && Math.abs(mid.opacity - 0.675) < 1e-9);
+	assert.ok(at(0.999).x > 0.99);
+	assert.deepEqual(at(1), { x: 1, opacity: 0.35 });
+	assert.deepEqual(at(2), { x: 2, opacity: 1 });
+	assert.deepEqual(at(7.9), { x: 7, opacity: 0.35 });
+	assert.deepEqual(at(8), { x: 0, opacity: 1 });
+	assert.deepEqual(strumHighlight(0, 120), { x: 0, opacity: 1 });
 });
 
 test('streaks: current and best', () => {
@@ -115,4 +129,40 @@ test('shapeOf: picked shape, with the default for missing or stale picks', () =>
 test('library groups: every chord has a listed group, in the intended order', () => {
 	assert.equal(GROUPS[0], 'Major');
 	for (const c of chords) assert.ok((GROUPS as readonly string[]).includes(groupOf(c)), c.name);
+});
+
+test('packs: custom starts empty and is remembered while switching packs', () => {
+	assert.equal(defaults.pack, CUSTOM_PACK);
+	assert.deepEqual(packChordIds(defaults), []);
+	let s: Settings = { ...defaults, ...setPackChordIds(defaults, [3, 9]) };
+	s = { ...s, pack: 'blues' };
+	assert.deepEqual(packChordIds(s), [10, 13, 14, 12]);
+	s = { ...s, ...setPackChordIds(s, [10, 13]) };
+	s = { ...s, pack: CUSTOM_PACK };
+	assert.deepEqual(packChordIds(s), [3, 9]);
+	assert.deepEqual(packChordIds({ ...s, pack: 'blues' }), [10, 13]);
+	assert.deepEqual(packChordIds({ ...s, pack: 'beginner' }), [3, 9, 4, 7, 2]);
+	assert.deepEqual(packChordIds({ ...s, pack: 'gone' }), []);
+});
+
+test('loadSettings: a saved flat chord list becomes the Custom Pack', () => {
+	const store = new Map<string, string>();
+	const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+	Object.assign(globalThis, { localStorage: ls });
+	try {
+		assert.deepEqual(packChordIds(loadSettings()), []);
+		store.set('gp2-settings', JSON.stringify({ chordIds: [1, 4], bpm: 70 }));
+		const old = loadSettings();
+		assert.equal(old.pack, CUSTOM_PACK);
+		assert.deepEqual(packChordIds(old), [1, 4]);
+		assert.equal(old.bpm, 70);
+		assert.equal('chordIds' in old, false);
+		store.set('gp2-settings', JSON.stringify({ pack: 'blues', packs: { custom: [8] } }));
+		assert.deepEqual(packChordIds(loadSettings()), [10, 13, 14, 12]);
+		store.clear();
+		store.set('guitar-practice-selected-chords', JSON.stringify([2, 5]));
+		assert.deepEqual(packChordIds(loadSettings()), [2, 5]);
+	} finally {
+		delete (globalThis as { localStorage?: unknown }).localStorage;
+	}
 });

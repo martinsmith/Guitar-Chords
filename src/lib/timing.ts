@@ -35,12 +35,32 @@ export function positionAt(elapsed: number, bpm: number, beatsPerChord: number, 
 	};
 }
 
-/** 0 = silent, 1 = click, 2 = accent. Count-in always clicks; in play, accent marks a chord change. */
-export function clickFor(eighth: number, beatsPerChord: number, metronome: boolean): 0 | 1 | 2 {
-	if (eighth % 2) return 0;
-	if (eighth < COUNT_IN_EIGHTHS) return eighth === 0 ? 2 : 1;
-	if (!metronome) return 0;
-	return ((eighth - COUNT_IN_EIGHTHS) / 2) % beatsPerChord === 0 ? 2 : 1;
+/** '' is silent. The count-in has its own sound and always plays; in play, accent marks a chord change. */
+export type Click = '' | 'beat' | 'accent' | 'count' | 'count-first';
+
+export function clickFor(eighth: number, beatsPerChord: number, metronome: boolean): Click {
+	if (eighth % 2) return '';
+	if (eighth < COUNT_IN_EIGHTHS) return eighth === 0 ? 'count-first' : 'count';
+	if (!metronome) return '';
+	return ((eighth - COUNT_IN_EIGHTHS) / 2) % beatsPerChord === 0 ? 'accent' : 'beat';
+}
+
+const STRUM_CELLS = BEATS_PER_BAR * 2;
+const SLIDE = 0.35; // share of each 8th spent gliding to the next strum, so it lands on the beat
+const cellLevel = (cell: number) => (cell % 2 ? 0.35 : 1); // dimmer on the '&'
+
+/**
+ * Where the strum highlight sits `elapsed` seconds after the first count-in click: `x` in cells (0-7, fractional
+ * while gliding) and its opacity. It rests on each strum, then glides to the next one, arriving exactly as
+ * that strum starts. From the last cell it jumps back to the first rather than sweeping across the bar.
+ */
+export function strumHighlight(elapsed: number, bpm: number) {
+	const eighths = Math.max(0, (elapsed * bpm) / 30 - COUNT_IN_EIGHTHS);
+	const whole = Math.floor(eighths);
+	const cell = whole % STRUM_CELLS;
+	const t = cell === STRUM_CELLS - 1 ? 0 : Math.max(0, (eighths - whole - (1 - SLIDE)) / SLIDE);
+	const k = t * t * (3 - 2 * t); // smoothstep: eases out of one strum and into the next
+	return { x: cell + k, opacity: cellLevel(cell) + (cellLevel(cell + 1) - cellLevel(cell)) * k };
 }
 
 /** Chord order for the whole session. Random never repeats the same chord twice in a row. */

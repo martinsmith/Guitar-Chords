@@ -1,3 +1,5 @@
+import type { Click } from './timing.ts';
+
 const LOOKAHEAD = 0.12; // seconds scheduled ahead of the audio clock
 
 /**
@@ -14,7 +16,7 @@ export class ClickTrack {
 		private ctx: AudioContext,
 		private bpm: number,
 		private total: number, // eighth notes
-		private clickAt: (eighth: number) => 0 | 1 | 2,
+		private clickAt: (eighth: number) => Click,
 		volume: number
 	) {
 		this.gain = ctx.createGain();
@@ -33,18 +35,32 @@ export class ClickTrack {
 		const step = 30 / this.bpm;
 		while (this.next < this.total && this.start + this.next * step < this.ctx.currentTime + LOOKAHEAD) {
 			const kind = this.clickAt(this.next);
-			if (kind) this.click(this.start + this.next * step, kind === 2);
+			if (kind) this.click(this.start + this.next * step, kind);
 			this.next++;
 		}
 	}
 
-	private click(time: number, accent: boolean) {
+	private click(time: number, kind: Exclude<Click, ''>) {
 		const osc = this.ctx.createOscillator();
 		const env = this.ctx.createGain();
-		osc.frequency.value = accent ? 1500 : 1000;
-		env.gain.setValueAtTime(accent ? 1 : 0.6, time);
+		let out: AudioNode = env;
+		if (kind === 'count' || kind === 'count-first') {
+			// Woodblock: a filtered square wave that drops in pitch, so the count-in can't be mistaken for the metronome.
+			const tone = new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 1200, Q: 4 });
+			const pitch = kind === 'count-first' ? 900 : 700;
+			osc.type = 'square';
+			osc.frequency.setValueAtTime(pitch, time);
+			osc.frequency.exponentialRampToValueAtTime(pitch * 0.6, time + 0.04);
+			env.connect(tone);
+			out = tone;
+			env.gain.setValueAtTime(kind === 'count-first' ? 1.4 : 1, time);
+		} else {
+			osc.frequency.value = kind === 'accent' ? 1500 : 1000;
+			env.gain.setValueAtTime(kind === 'accent' ? 1 : 0.6, time);
+		}
 		env.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
-		osc.connect(env).connect(this.gain);
+		osc.connect(env);
+		out.connect(this.gain);
 		osc.start(time);
 		osc.stop(time + 0.06);
 	}

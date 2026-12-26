@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ClickTrack } from '../lib/audio.ts';
 import { shapeOf, type Chord } from '../lib/chords.ts';
 import { formatTime, type SessionLog, type Settings } from '../lib/store.ts';
-import { BEATS_PER_BAR, buildSequence, clickFor, positionAt, strumPatterns, totalEighths, type Position } from '../lib/timing.ts';
+import { BEATS_PER_BAR, buildSequence, clickFor, positionAt, strumHighlight, strumPatterns, totalEighths, type Position } from '../lib/timing.ts';
 import { ChordDiagram } from './ChordDiagram.tsx';
 import { Icon } from './ui.tsx';
 
@@ -29,6 +29,7 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 	const mutedRef = useRef(muted);
 	mutedRef.current = muted;
 	const track = useRef<ClickTrack | null>(null);
+	const strumBlock = useRef<HTMLLIElement>(null);
 	const logged = useRef(false);
 
 	/** Logs the session once, if at least one bar was played. */
@@ -60,8 +61,15 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 		t.play();
 		let raf = 0;
 		let last = -1;
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		const tick = () => {
 			const p = positionAt(t.elapsed(), bpm, beatsPerChord, totalBeats);
+			const block = strumBlock.current;
+			if (block) {
+				const h = strumHighlight(t.elapsed(), bpm);
+				block.style.setProperty('--x', String(still ? Math.floor(h.x) : h.x));
+				block.style.opacity = String(still ? (Math.floor(h.x) % 2 ? 0.35 : 1) : h.opacity);
+			}
 			if (p.eighth !== last) {
 				last = p.eighth;
 				setPos(p);
@@ -178,8 +186,9 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 						</ol>
 						{strokes && (
 							<ol className="strum" aria-hidden>
+								<li className="strum-block" ref={strumBlock} />
 								{strokes.map((s, i) => (
-									<li key={i} className={i === pos.eighthInBar ? 'on' : ''}>
+									<li key={i} className={i !== pos.eighthInBar ? '' : i % 2 ? 'on and' : 'on'}>
 										{s === 'D' ? '↓' : s === 'U' ? '↑' : '·'}
 										<small>{i % 2 ? '&' : i / 2 + 1}</small>
 									</li>

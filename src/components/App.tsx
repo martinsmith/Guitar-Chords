@@ -6,12 +6,15 @@ import {
 	BARS,
 	BEATS_PER_CHORD,
 	clearAll,
+	CUSTOM_PACK,
 	dayKey,
 	defaults,
 	formatTime,
 	loadHistory,
 	loadSettings,
+	packChordIds,
 	saveSettings,
+	setPackChordIds,
 	streaks,
 	TEMPO,
 	type SessionLog,
@@ -52,7 +55,7 @@ export default function App() {
 	}, [settings.theme]);
 
 	const update: Update = (patch) => setSettings((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
-	const selected = settings.chordIds.map((id) => byId.get(id)).filter((c): c is Chord => !!c);
+	const selected = packChordIds(settings).map((id) => byId.get(id)).filter((c): c is Chord => !!c);
 
 	const start = () => {
 		// Created inside the tap so iOS allows sound.
@@ -138,16 +141,16 @@ function PracticeTab({
 	const [picking, setPicking] = useState<Chord | null>(null);
 	const move = (from: number, to: number) =>
 		update((s) => {
-			const ids = [...s.chordIds];
+			const ids = [...packChordIds(s)];
 			ids.splice(to, 0, ...ids.splice(from, 1));
-			return { chordIds: ids };
+			return setPackChordIds(s, ids);
 		});
 	const setBpm = (v: number) => update({ bpm: Math.min(TEMPO.max, Math.max(TEMPO.min, v)) });
 
 	/** Collapses the row first, then drops the chord, so the rows below glide up instead of jumping. */
 	const remove = (e: React.MouseEvent<HTMLButtonElement>, id: number) => {
 		const row = e.currentTarget.closest('li')!;
-		const drop = () => update((s) => ({ chordIds: s.chordIds.filter((x) => x !== id) }));
+		const drop = () => update((s) => setPackChordIds(s, packChordIds(s).filter((x) => x !== id)));
 		if (row.classList.contains('removing')) return;
 		row.classList.add('removing');
 		const frames: Keyframe[] = reducedMotion()
@@ -206,17 +209,23 @@ function PracticeTab({
 		<>
 			<LargeTitle title="Practice" />
 
-			<div className="presets" aria-label="Chord sets">
-				{chordPresets.map((p) => (
-					<button key={p.id} type="button" className="pill" onClick={() => update({ chordIds: p.chordIds })}>
+			<div className="presets" role="group" aria-label="Chord packs">
+				{PACKS.map((p) => (
+					<button key={p.id} type="button" className="pill" aria-pressed={p.id === settings.pack} onClick={() => update({ pack: p.id })}>
 						{p.name}
 					</button>
 				))}
 			</div>
 
 			<Group
-				header={`Chords (${chords.length})`}
-				footer={settings.random ? 'Random order is on, so chords play in a shuffled order.' : 'Drag the handle to change the order.'}
+				header={`${packName(settings.pack)} (${chords.length})`}
+				footer={
+					!chords.length
+						? 'Add chords from the library, or choose a pack above.'
+						: settings.random
+							? 'Random order is on, so chords play in a shuffled order.'
+							: 'Drag the handle to change the order.'
+				}
 			>
 				<ul className="chord-list">
 					{chords.map((c, i) => (
@@ -250,9 +259,12 @@ function PracticeTab({
 							</button>
 						</li>
 					))}
-					<li>
+					<li className="add-item">
 						<button type="button" className="row add" onClick={onAdd}>
-							<Icon name="plus" size={20} /> Add chords
+							<span className="add-icon">
+								<Icon name="plus" size={18} />
+							</span>
+							Add chords
 						</button>
 					</li>
 				</ul>
@@ -313,6 +325,9 @@ function PracticeTab({
 	);
 }
 
+const PACKS = [{ id: CUSTOM_PACK, name: 'Custom Pack' }, ...chordPresets];
+const packName = (id: string) => PACKS.find((p) => p.id === id)?.name ?? 'Custom Pack';
+
 /** Bottom sheet listing every shape of a chord. A native dialog gives focus trapping and Esc to close. */
 function ShapePicker({ chord, settings, update, onClose }: { chord: Chord; settings: Settings; update: Update; onClose: () => void }) {
 	const ref = useRef<HTMLDialogElement>(null);
@@ -359,7 +374,11 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 		return GROUPS.map((name) => [name, matches.filter((c) => groupOf(c) === name)] as const).filter(([, list]) => list.length);
 	}, [query]);
 	const toggle = (id: number) =>
-		update((s) => ({ chordIds: s.chordIds.includes(id) ? s.chordIds.filter((x) => x !== id) : [...s.chordIds, id] }));
+		update((s) => {
+			const ids = packChordIds(s);
+			return setPackChordIds(s, ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+		});
+	const inPack = packChordIds(settings);
 
 	return (
 		<>
@@ -369,7 +388,7 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 					<input type="search" placeholder="Search chords" aria-label="Search chords" value={query} onChange={(e) => setQuery(e.target.value)} />
 				</label>
 				<p className="subtitle">
-					{settings.chordIds.length} selected · tap a chord to add or remove it
+					{inPack.length} in {packName(settings.pack)} · tap a chord to add or remove it
 				</p>
 			</LargeTitle>
 			{groups.map(([name, list]) => (
@@ -377,7 +396,7 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 					<h2 className="group-header">{name}</h2>
 					<div className="chord-grid">
 						{list.map((c) => {
-							const on = settings.chordIds.includes(c.id);
+							const on = inPack.includes(c.id);
 							return (
 								<button key={c.id} type="button" className="chord-card" aria-pressed={on} aria-label={c.name} onClick={() => toggle(c.id)}>
 									<span className="chord-card-name">{c.name}</span>

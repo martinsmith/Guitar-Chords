@@ -1,7 +1,12 @@
+import { chordPresets } from './chords.ts';
+
 export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
-	chordIds: number[];
+	/** The active pack: CUSTOM_PACK or a preset id. */
+	pack: string;
+	/** Chord ids per pack. Custom Pack lives only here; a preset appears once its chords are changed. */
+	packs: Record<string, number[]>;
 	/** Chord id -> index of the shape picked for it; missing means the default shape. */
 	shapes: Record<number, number>;
 	bpm: number;
@@ -28,8 +33,11 @@ export const TEMPO = { min: 30, max: 240 };
 export const BEATS_PER_CHORD = [2, 4, 8, 16];
 export const BARS = [10, 20, 30, 50, 100];
 
+export const CUSTOM_PACK = 'custom';
+
 export const defaults: Settings = {
-	chordIds: [1, 4, 6], // A, D, E
+	pack: CUSTOM_PACK,
+	packs: {},
 	shapes: {},
 	bpm: 90,
 	beatsPerChord: 4,
@@ -42,6 +50,16 @@ export const defaults: Settings = {
 	volume: 0.8,
 	theme: 'system'
 };
+
+/** The chords of the active pack, in practice order. */
+export function packChordIds(s: Settings): number[] {
+	return s.packs[s.pack] ?? chordPresets.find((p) => p.id === s.pack)?.chordIds ?? [];
+}
+
+/** Settings patch that changes the active pack's chords, leaving every other pack as it was. */
+export function setPackChordIds(s: Settings, ids: number[]): Partial<Settings> {
+	return { packs: { ...s.packs, [s.pack]: ids } };
+}
 
 // shortcut: accounts will replace localStorage with a server API; keep all persistence in this file.
 const SETTINGS_KEY = 'gp2-settings';
@@ -61,7 +79,7 @@ function fromV1(): Partial<Settings> {
 	const get = (k: string) => localStorage.getItem(`guitar-practice-${k}`);
 	const v1: Partial<Settings> = {};
 	const chordIds = read<number[]>('guitar-practice-selected-chords');
-	if (chordIds?.length) v1.chordIds = chordIds;
+	if (chordIds?.length) v1.packs = { [CUSTOM_PACK]: chordIds };
 	if (get('tempo')) v1.bpm = Number(get('tempo'));
 	if (get('beats-per-chord')) v1.beatsPerChord = Number(get('beats-per-chord'));
 	if (get('duration')) v1.bars = Number(get('duration'));
@@ -71,8 +89,14 @@ function fromV1(): Partial<Settings> {
 	return v1;
 }
 
+/** Settings saved before packs had one flat chord list; it becomes the Custom Pack. */
+function fromFlatList({ chordIds, ...rest }: Partial<Settings> & { chordIds?: number[] }): Partial<Settings> {
+	return chordIds && !rest.packs ? { ...rest, pack: CUSTOM_PACK, packs: { [CUSTOM_PACK]: chordIds } } : rest;
+}
+
 export function loadSettings(): Settings {
-	return { ...defaults, ...(read<Partial<Settings>>(SETTINGS_KEY) ?? fromV1()) };
+	const saved = read<Partial<Settings>>(SETTINGS_KEY);
+	return { ...defaults, ...(saved ? fromFlatList(saved) : fromV1()) };
 }
 
 export function saveSettings(settings: Settings) {
