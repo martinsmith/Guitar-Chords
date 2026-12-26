@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { chordPresets, chords as allChords, type Chord } from '../lib/chords.ts';
 import {
 	addSession,
@@ -14,7 +15,8 @@ import {
 	streaks,
 	TEMPO,
 	type SessionLog,
-	type Settings
+	type Settings,
+	type Theme
 } from '../lib/store.ts';
 import { BEATS_PER_BAR, strumPatterns } from '../lib/timing.ts';
 import { ChordDiagram } from './ChordDiagram.tsx';
@@ -41,6 +43,13 @@ export default function App() {
 
 	useEffect(() => saveSettings(settings), [settings]);
 	useEffect(() => document.documentElement.style.setProperty('--tint', settings.accent), [settings.accent]);
+	useEffect(() => {
+		const system = matchMedia('(prefers-color-scheme: dark)');
+		const apply = () => applyTheme(settings.theme, system.matches);
+		apply();
+		system.addEventListener('change', apply);
+		return () => system.removeEventListener('change', apply);
+	}, [settings.theme]);
 
 	const update: Update = (patch) => setSettings((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
 	const selected = settings.chordIds.map((id) => byId.get(id)).filter((c): c is Chord => !!c);
@@ -102,6 +111,15 @@ export default function App() {
 	);
 }
 
+/** Keep in step with the inline script in index.astro. */
+function applyTheme(theme: Theme, systemDark: boolean) {
+	const dark = theme === 'dark' || (theme === 'system' && systemDark);
+	document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+	document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = dark ? '#000000' : '#F2F2F7';
+}
+
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function PracticeTab({
 	settings,
 	chords,
@@ -124,21 +142,58 @@ function PracticeTab({
 		});
 	const setBpm = (v: number) => update({ bpm: Math.min(TEMPO.max, Math.max(TEMPO.min, v)) });
 
+	/** Collapses the row first, then drops the chord, so the rows below glide up instead of jumping. */
+	const remove = (e: React.MouseEvent<HTMLButtonElement>, id: number) => {
+		const row = e.currentTarget.closest('li')!;
+		const drop = () => update((s) => ({ chordIds: s.chordIds.filter((x) => x !== id) }));
+		if (row.classList.contains('removing')) return;
+		row.classList.add('removing');
+		const frames: Keyframe[] = reducedMotion()
+			? [{ opacity: 1 }, { opacity: 0 }]
+			: [
+					{ height: `${row.offsetHeight}px`, opacity: 1, transform: 'none' },
+					{ height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, transform: 'translateX(-24px)' }
+				];
+		row.animate(frames, { duration: 220, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }).onfinish = () => flushSync(drop);
+	};
+
+	/**
+	 * The held row follows the finger and the others slide aside to make room.
+	 * The order is only committed on release, in the same frame the transforms are cleared.
+	 */
 	const drag = (e: React.PointerEvent<HTMLButtonElement>, index: number) => {
 		const handle = e.currentTarget;
 		const row = handle.closest('li')!;
-		const height = row.getBoundingClientRect().height;
+		const list = row.parentElement!;
+		const rows = [...list.querySelectorAll<HTMLElement>(':scope > li.row')];
+		const slot = row.offsetHeight;
 		const startY = e.clientY;
-		let at = index;
+		let to = index;
 		handle.setPointerCapture(e.pointerId);
 		row.classList.add('dragging');
+		list.classList.add('sorting');
 		const onMove = (ev: PointerEvent) => {
-			const to = Math.min(chords.length - 1, Math.max(0, index + Math.round((ev.clientY - startY) / height)));
-			if (to !== at) move(at, (at = to));
+			const dy = Math.min((rows.length - 1 - index) * slot, Math.max(-index * slot, ev.clientY - startY));
+			row.style.transform = `translateY(${dy}px)`;
+			to = index + Math.round(dy / slot);
+			rows.forEach((r, j) => {
+				if (r === row) return;
+				const shift = j > index && j <= to ? -slot : j < index && j >= to ? slot : 0;
+				r.style.transform = shift ? `translateY(${shift}px)` : '';
+			});
 		};
 		const onUp = () => {
-			row.classList.remove('dragging');
 			handle.removeEventListener('pointermove', onMove);
+			row.style.transition = 'transform 200ms cubic-bezier(0.23, 1, 0.32, 1), scale 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms';
+			row.style.transform = `translateY(${(to - index) * slot}px)`;
+			row.classList.remove('dragging');
+			const settle = () => {
+				if (to !== index) flushSync(() => move(index, to));
+				list.classList.remove('sorting');
+				rows.forEach((r) => (r.style.transform = r.style.transition = ''));
+			};
+			if (reducedMotion()) settle();
+			else setTimeout(settle, 200);
 		};
 		handle.addEventListener('pointermove', onMove);
 		handle.addEventListener('pointerup', onUp, { once: true });
@@ -164,7 +219,7 @@ function PracticeTab({
 				<ul className="chord-list">
 					{chords.map((c, i) => (
 						<li key={c.id} className="row">
-							<button type="button" className="remove" aria-label={`Remove ${c.name}`} onClick={() => update((s) => ({ chordIds: s.chordIds.filter((id) => id !== c.id) }))}>
+							<button type="button" className="remove" aria-label={`Remove ${c.name}`} onClick={(e) => remove(e, c.id)}>
 								<Icon name="minus" size={14} />
 							</button>
 							<ChordDiagram chord={c} lefty={settings.lefty} size={46} />
@@ -394,10 +449,23 @@ const COLORS = [
 	['Teal', '#30B0C7']
 ];
 
+const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
+
 function SettingsTab({ settings, update, onReset }: { settings: Settings; update: Update; onReset: () => void }) {
 	return (
 		<>
 			<LargeTitle title="Settings" />
+			<Group header="Appearance" footer="System follows your device's light or dark setting.">
+				<div className="row">
+					<Segmented
+						label="Appearance"
+						options={THEMES}
+						value={settings.theme}
+						onChange={(v) => update({ theme: v })}
+						format={(v) => v[0].toUpperCase() + v.slice(1)}
+					/>
+				</div>
+			</Group>
 			<Group footer="Flips the chord diagrams so the low E string is on the right.">
 				<Switch label="Left-handed" checked={settings.lefty} onChange={(v) => update({ lefty: v })} />
 			</Group>

@@ -1,3 +1,5 @@
+export type Theme = 'system' | 'light' | 'dark';
+
 export interface Settings {
 	chordIds: number[];
 	bpm: number;
@@ -9,6 +11,7 @@ export interface Settings {
 	lefty: boolean;
 	accent: string;
 	volume: number;
+	theme: Theme;
 }
 
 export interface SessionLog {
@@ -33,7 +36,8 @@ export const defaults: Settings = {
 	pattern: 'downs',
 	lefty: false,
 	accent: '#007AFF',
-	volume: 0.8
+	volume: 0.8,
+	theme: 'system'
 };
 
 // shortcut: accounts will replace localStorage with a server API; keep all persistence in this file.

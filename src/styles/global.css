@@ -1,6 +1,7 @@
-/* iOS system colours (light, then dark). --tint is the user's accent colour, set from settings. */
+/* iOS system colours (light, then dark). --tint is the user's accent colour, set from settings.
+   data-theme is always set to light or dark (system preference resolved in JS) before first paint. */
 :root {
-	color-scheme: light dark;
+	color-scheme: light;
 	--tint: #007aff;
 	--bg: #f2f2f7;
 	--card: #ffffff;
@@ -21,21 +22,20 @@
 	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--bg: #000000;
-		--card: #1c1c1e;
-		--elevated: #2c2c2e;
-		--label: #ffffff;
-		--secondary: rgba(235, 235, 245, 0.6);
-		--tertiary: rgba(235, 235, 245, 0.3);
-		--separator: rgba(84, 84, 88, 0.65);
-		--fill: rgba(120, 120, 128, 0.24);
-		--fill-strong: rgba(120, 120, 128, 0.36);
-		--bar: rgba(22, 22, 23, 0.8);
-		--green: #30d158;
-		--red: #ff453a;
-	}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #000000;
+	--card: #1c1c1e;
+	--elevated: #2c2c2e;
+	--label: #ffffff;
+	--secondary: rgba(235, 235, 245, 0.6);
+	--tertiary: rgba(235, 235, 245, 0.3);
+	--separator: rgba(84, 84, 88, 0.65);
+	--fill: rgba(120, 120, 128, 0.24);
+	--fill-strong: rgba(120, 120, 128, 0.36);
+	--bar: rgba(22, 22, 23, 0.8);
+	--green: #30d158;
+	--red: #ff453a;
 }
 
 *,
@@ -320,10 +320,8 @@ select {
 	transition: transform 250ms var(--ease-drawer);
 }
 
-@media (prefers-color-scheme: dark) {
-	.segmented .thumb {
-		background: #636366;
-	}
+[data-theme='dark'] .segmented .thumb {
+	background: #636366;
 }
 
 .segmented button {
@@ -431,8 +429,19 @@ input[type='range'] {
 	background: var(--elevated);
 	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 	z-index: 1;
-	transform: scale(1.02);
-	transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+	scale: 1.02;
+	transition: scale 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+/* Rows make room for the dragged row while it is held. */
+.chord-list.sorting .row:not(.dragging) {
+	transition: transform 200ms var(--ease-out);
+}
+
+.chord-list .row.removing {
+	min-height: 0;
+	overflow: hidden;
+	pointer-events: none;
 }
 
 .remove {
