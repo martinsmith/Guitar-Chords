@@ -46,21 +46,22 @@ export function clickFor(eighth: number, beatsPerChord: number, metronome: boole
 }
 
 const STRUM_CELLS = BEATS_PER_BAR * 2;
-const SLIDE = 0.35; // share of each 8th spent gliding to the next strum, so it lands on the beat
-const cellLevel = (cell: number) => (cell % 2 ? 0.35 : 1); // dimmer on the '&'
+const ATTACK = 0.03; // seconds to fade in, shortened at fast tempos
+const DECAY = 4; // e-foldings over the rest of the 8th, so it has all but gone when the next strum lands
 
 /**
- * Where the strum highlight sits `elapsed` seconds after the first count-in click: `x` in cells (0-7, fractional
- * while gliding) and its opacity. It rests on each strum, then glides to the next one, arriving exactly as
- * that strum starts. From the last cell it jumps back to the first rather than sweeping across the bar.
+ * The strum highlight `elapsed` seconds after the first count-in click: which cell (0-7) and how visible it is.
+ * It appears at the moment of each strum with a quick fade-in, then dies away like the sound of the strum.
+ * The '&' strums are weaker than the downbeats. Nothing shows during the count-in.
  */
 export function strumHighlight(elapsed: number, bpm: number) {
-	const eighths = Math.max(0, (elapsed * bpm) / 30 - COUNT_IN_EIGHTHS);
+	const eighths = (elapsed * bpm) / 30 - COUNT_IN_EIGHTHS;
+	if (eighths < 0) return { cell: 0, opacity: 0 };
 	const whole = Math.floor(eighths);
-	const cell = whole % STRUM_CELLS;
-	const t = cell === STRUM_CELLS - 1 ? 0 : Math.max(0, (eighths - whole - (1 - SLIDE)) / SLIDE);
-	const k = t * t * (3 - 2 * t); // smoothstep: eases out of one strum and into the next
-	return { x: cell + k, opacity: cellLevel(cell) + (cellLevel(cell + 1) - cellLevel(cell)) * k };
+	const attack = Math.min(ATTACK * bpm / 30, 0.15); // as a share of the 8th
+	const t = eighths - whole;
+	const level = t < attack ? t / attack : Math.exp((-DECAY * (t - attack)) / (1 - attack));
+	return { cell: whole % STRUM_CELLS, opacity: level * (whole % 2 ? 0.55 : 1) };
 }
 
 /** Chord order for the whole session. Random never repeats the same chord twice in a row. */

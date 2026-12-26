@@ -67,8 +67,8 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 			const block = strumBlock.current;
 			if (block) {
 				const h = strumHighlight(t.elapsed(), bpm);
-				block.style.setProperty('--x', String(still ? Math.floor(h.x) : h.x));
-				block.style.opacity = String(still ? (Math.floor(h.x) % 2 ? 0.35 : 1) : h.opacity);
+				block.style.setProperty('--x', String(h.cell));
+				block.style.opacity = String(still ? Math.ceil(h.opacity - 0.5) * (h.cell % 2 ? 0.55 : 1) : h.opacity);
 			}
 			if (p.eighth !== last) {
 				last = p.eighth;

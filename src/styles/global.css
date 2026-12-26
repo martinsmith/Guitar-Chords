@@ -1077,7 +1077,7 @@ input[type='range'] {
 	color: var(--tertiary);
 }
 
-/* One highlight that glides between strums; Session.tsx sets --x and opacity every frame from the audio clock. */
+/* One highlight that flashes on each strum; Session.tsx sets --x and opacity every frame from the audio clock. */
 .strum .strum-block {
 	position: absolute;
 	top: 6px;
@@ -1085,21 +1085,14 @@ input[type='range'] {
 	left: 6px;
 	width: var(--cell);
 	padding: 0;
-	background: var(--tint);
+	background: color-mix(in srgb, var(--tint) 45%, transparent);
+	opacity: 0;
 	transform: translateX(calc(var(--x, 0) * (var(--cell) + var(--gap))));
-	will-change: transform, opacity;
+	will-change: opacity;
 }
 
-.strum .on {
-	color: #fff;
-}
-
+.strum .on,
 .strum .on small {
-	color: rgba(255, 255, 255, 0.8);
-}
-
-.strum .on.and,
-.strum .on.and small {
 	color: var(--label);
 }
 
