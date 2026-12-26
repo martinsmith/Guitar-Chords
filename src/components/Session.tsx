@@ -68,7 +68,7 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 			if (block) {
 				const h = strumHighlight(t.elapsed(), bpm);
 				block.style.setProperty('--x', String(h.cell));
-				block.style.opacity = String(still ? Math.ceil(h.opacity - 0.5) * (h.cell % 2 ? 0.55 : 1) : h.opacity);
+				block.style.opacity = String(still ? Math.ceil(h.opacity - 0.5) : h.opacity);
 			}
 			if (p.eighth !== last) {
 				last = p.eighth;
@@ -188,7 +188,7 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 							<ol className="strum" aria-hidden>
 								<li className="strum-block" ref={strumBlock} />
 								{strokes.map((s, i) => (
-									<li key={i} className={i !== pos.eighthInBar ? '' : i % 2 ? 'on and' : 'on'}>
+									<li key={i} className={i === pos.eighthInBar && i % 2 === 0 ? 'on' : ''}>
 										{s === 'D' ? '↓' : s === 'U' ? '↑' : '·'}
 										<small>{i % 2 ? '&' : i / 2 + 1}</small>
 									</li>

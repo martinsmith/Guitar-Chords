@@ -29,7 +29,7 @@ test('buildSequence: cycles in order, random never repeats back-to-back', () => 
 	seq.forEach((c, i) => i && assert.notEqual(c, seq[i - 1]));
 });
 
-test('strumHighlight: silent in the count-in, fades in on each strum then decays, weaker on the &', () => {
+test('strumHighlight: silent in the count-in, fades in on each strum then decays, invisible on the &', () => {
 	const at = (eighths: number, bpm = 60) => strumHighlight(((eighths + 8) * 30) / bpm, bpm); // 8 count-in eighths first
 	assert.deepEqual(strumHighlight(0, 60), { cell: 0, opacity: 0 });
 	assert.deepEqual(at(-0.01), { cell: 0, opacity: 0 });
@@ -41,7 +41,8 @@ test('strumHighlight: silent in the count-in, fades in on each strum then decays
 	assert.ok(falling[0] < 1 && falling[0] > falling[1] && falling[1] > falling[2] && falling[2] < 0.05);
 	assert.equal(at(0.5).cell, 0);
 	assert.equal(at(1.04).cell, 1);
-	assert.ok(Math.abs(at(1.06).opacity - 0.55) < 1e-9, 'the & peaks lower');
+	assert.deepEqual([1.02, 1.06, 1.5].map((e) => at(e).opacity), [0, 0, 0], 'the & never shows');
+	assert.ok(at(2.06).opacity > 0.99 && at(2.06).cell === 2);
 	assert.equal(at(7.5).cell, 7);
 	assert.equal(at(8.5).cell, 0);
 	assert.ok(at(0.6, 240).opacity < 0.4 && at(0.15, 240).opacity > 0.5, 'attack shrinks with tempo');

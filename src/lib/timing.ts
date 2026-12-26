@@ -52,7 +52,7 @@ const DECAY = 4; // e-foldings over the rest of the 8th, so it has all but gone 
 /**
  * The strum highlight `elapsed` seconds after the first count-in click: which cell (0-7) and how visible it is.
  * It appears at the moment of each strum with a quick fade-in, then dies away like the sound of the strum.
- * The '&' strums are weaker than the downbeats. Nothing shows during the count-in.
+ * Only the beats flash; the '&' cells stay dark. Nothing shows during the count-in.
  */
 export function strumHighlight(elapsed: number, bpm: number) {
 	const eighths = (elapsed * bpm) / 30 - COUNT_IN_EIGHTHS;
@@ -61,7 +61,7 @@ export function strumHighlight(elapsed: number, bpm: number) {
 	const attack = Math.min(ATTACK * bpm / 30, 0.15); // as a share of the 8th
 	const t = eighths - whole;
 	const level = t < attack ? t / attack : Math.exp((-DECAY * (t - attack)) / (1 - attack));
-	return { cell: whole % STRUM_CELLS, opacity: level * (whole % 2 ? 0.55 : 1) };
+	return { cell: whole % STRUM_CELLS, opacity: whole % 2 ? 0 : level };
 }
 
 /** Chord order for the whole session. Random never repeats the same chord twice in a row. */
