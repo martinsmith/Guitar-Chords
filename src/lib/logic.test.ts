@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSequence, clickFor, positionAt } from './timing.ts';
 import { streaks } from './store.ts';
-import { QUALITIES, chordPresets, chords, intervals } from './chords.ts';
+import { GROUPS, QUALITIES, chordPresets, chords, groupOf, intervals, rootPitch, shapeOf } from './chords.ts';
 
 test('positionAt: count-in, chord changes, end', () => {
 	const at = (beat: number) => positionAt((beat * 60) / 120 + 0.001, 120, 4, 8);
@@ -38,7 +38,7 @@ test('streaks: current and best', () => {
 	assert.deepEqual(streaks(['2026-12-31', '2027-01-01'], '2027-01-01'), { current: 2, best: 2 });
 });
 
-test('chord diagrams play only the notes of their chord, and the ones that define it', () => {
+test('every chord shape plays only the notes of its chord, and the ones that define it', () => {
 	const problems: string[] = [];
 	for (const c of chords) {
 		const rules = QUALITIES[c.quality];
@@ -46,11 +46,17 @@ test('chord diagrams play only the notes of their chord, and the ones that defin
 			problems.push(`${c.name}: no rule for quality "${c.quality}"`);
 			continue;
 		}
-		const played = intervals(c);
-		const wrong = [...played].filter((n) => !(rules.allowed as readonly number[]).includes(n));
-		const missing = rules.required.filter((n) => !played.has(n));
-		if (wrong.length) problems.push(`${c.name}: plays semitones ${wrong} above the root, which are not in the chord`);
-		if (missing.length) problems.push(`${c.name}: never plays semitones ${missing} above the root`);
+		const bass = c.bass ? (rootPitch(c.bass) - rootPitch(c.root) + 12) % 12 : undefined;
+		const allowed: number[] = [...rules.allowed, ...(bass === undefined ? [] : [bass])];
+		c.shapes.forEach((shape, i) => {
+			const played = intervals(shape, c.root);
+			const wrong = [...new Set(played)].filter((n) => !allowed.includes(n));
+			const missing = rules.required.filter((n) => !played.includes(n));
+			const at = `${c.name} shape ${i + 1}`;
+			if (wrong.length) problems.push(`${at}: plays semitones ${wrong} above the root, which are not in the chord`);
+			if (missing.length) problems.push(`${at}: never plays semitones ${missing} above the root`);
+			if (bass !== undefined && played[0] !== bass) problems.push(`${at}: lowest note is not the bass ${c.bass}`);
+		});
 	}
 	assert.deepEqual(problems, []);
 });
@@ -58,33 +64,55 @@ test('chord diagrams play only the notes of their chord, and the ones that defin
 test('chord shapes are well formed and fit their diagram', () => {
 	const problems: string[] = [];
 	const ids = new Set<number>();
-	for (const { id, name, root, frets, fingers, baseFret, barres } of chords) {
-		const bad = (why: string) => problems.push(`${name}: ${why}`);
-		if (ids.has(id)) bad(`duplicate id ${id}`);
+	const names = new Set<string>();
+	for (const { id, name, root, bass, shapes } of chords) {
+		if (ids.has(id)) problems.push(`${name}: duplicate id ${id}`);
+		if (names.has(name)) problems.push(`${name}: duplicate name`);
 		ids.add(id);
-		if (!/^[A-G][#b]?$/.test(root)) bad(`root "${root}"`);
-		if (frets.length !== 6 || fingers.length !== 6) bad('needs 6 strings');
-		if (!Number.isInteger(baseFret) || baseFret < 1) bad(`baseFret ${baseFret}`);
-		frets.forEach((f, s) => {
-			if (f === null || f === 0) {
-				if (fingers[s]) bad(`string ${s} has a finger but is not fretted`);
-				if (f === 0 && baseFret > 1) bad(`string ${s} is open but the diagram starts at fret ${baseFret}`);
-			} else {
-				if (f < baseFret || f > baseFret + 4) bad(`fret ${f} is outside the window from fret ${baseFret}`);
-				if (![1, 2, 3, 4].includes(fingers[s])) bad(`string ${s} is fretted without a finger`);
+		names.add(name);
+		for (const note of [root, ...(bass ? [bass] : [])]) if (!/^[A-G][#b]?$/.test(note)) problems.push(`${name}: note "${note}"`);
+		if (!shapes.length) problems.push(`${name}: no shapes`);
+		const seen = new Set<string>();
+		shapes.forEach(({ frets, fingers, baseFret, barres }, i) => {
+			const bad = (why: string) => problems.push(`${name} shape ${i + 1}: ${why}`);
+			if (seen.has(String(frets))) bad('same frets as an earlier shape');
+			seen.add(String(frets));
+			if (frets.length !== 6 || fingers.length !== 6) bad('needs 6 strings');
+			if (!Number.isInteger(baseFret) || baseFret < 1) bad(`baseFret ${baseFret}`);
+			frets.forEach((f, s) => {
+				if (f === null || f === 0) {
+					if (fingers[s]) bad(`string ${s} has a finger but is not fretted`);
+				} else {
+					if (f < baseFret || f > baseFret + 4) bad(`fret ${f} is outside the window from fret ${baseFret}`);
+					if (![1, 2, 3, 4].includes(fingers[s])) bad(`string ${s} is fretted without a finger`);
+				}
+			});
+			for (const b of barres) {
+				const span = frets.slice(b.from, b.to + 1);
+				if (b.from >= b.to) bad(`barre ${b.from}-${b.to} spans no strings`);
+				const held = new Set(span.flatMap((f, k) => (f === b.fret ? [fingers[b.from + k]] : [])));
+				if (!held.size) bad(`barre at fret ${b.fret} presses no string at that fret`);
+				if (held.size > 1) bad(`barre at fret ${b.fret} uses ${held.size} fingers`);
+				if (span.some((f) => f !== null && f < b.fret)) bad(`barre at fret ${b.fret} crosses an open or lower string`);
 			}
 		});
-		for (const b of barres) {
-			const span = frets.slice(b.from, b.to + 1);
-			if (b.from >= b.to) bad(`barre ${b.from}-${b.to} spans no strings`);
-			if (frets[b.from] !== b.fret || frets[b.to] !== b.fret) bad(`barre at fret ${b.fret} does not press its end strings`);
-			if (fingers[b.from] !== fingers[b.to]) bad(`barre at fret ${b.fret} uses two fingers`);
-			if (span.some((f) => f === null || f < b.fret)) bad(`barre at fret ${b.fret} crosses an open, muted or lower string`);
-		}
 	}
 	assert.deepEqual(problems, []);
 });
 
 test('presets refer to chords that exist', () => {
 	for (const p of chordPresets) for (const id of p.chordIds) assert.ok(chords.some((c) => c.id === id), `${p.name}: ${id}`);
+});
+
+test('shapeOf: picked shape, with the default for missing or stale picks', () => {
+	const c = chords.find((x) => x.name === 'C')!;
+	assert.ok(c.shapes.length > 1);
+	assert.equal(shapeOf(c, {}), c.shapes[0]);
+	assert.equal(shapeOf(c, { [c.id]: 1 }), c.shapes[1]);
+	assert.equal(shapeOf(c, { [c.id]: 99 }), c.shapes[0]);
+});
+
+test('library groups: every chord has a listed group, in the intended order', () => {
+	assert.equal(GROUPS[0], 'Major');
+	for (const c of chords) assert.ok((GROUPS as readonly string[]).includes(groupOf(c)), c.name);
 });

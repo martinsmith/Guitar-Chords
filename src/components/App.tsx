@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { QUALITIES, chordPresets, chords as allChords, type Chord } from '../lib/chords.ts';
+import { GROUPS, chordPresets, groupOf, shapeOf, chords as allChords, type Chord } from '../lib/chords.ts';
 import {
 	addSession,
 	BARS,
@@ -135,6 +135,7 @@ function PracticeTab({
 	onAdd: () => void;
 }) {
 	const { bpm, bars } = settings;
+	const [picking, setPicking] = useState<Chord | null>(null);
 	const move = (from: number, to: number) =>
 		update((s) => {
 			const ids = [...s.chordIds];
@@ -223,8 +224,15 @@ function PracticeTab({
 							<button type="button" className="remove" aria-label={`Remove ${c.name}`} onClick={(e) => remove(e, c.id)}>
 								<Icon name="minus" size={14} />
 							</button>
-							<ChordDiagram chord={c} lefty={settings.lefty} size={46} />
-							<span className="grow chord-name">{c.name}</span>
+							<ChordDiagram name={c.name} shape={shapeOf(c, settings.shapes)} lefty={settings.lefty} size={46} />
+							<span className="grow chord-name">
+								{c.name}
+								{c.shapes.length > 1 && (
+									<button type="button" className="shape-link" onClick={() => setPicking(c)}>
+										Shape {c.shapes.indexOf(shapeOf(c, settings.shapes)) + 1} of {c.shapes.length}
+									</button>
+								)}
+							</span>
 							<button
 								type="button"
 								className="grip"
@@ -249,6 +257,8 @@ function PracticeTab({
 					</li>
 				</ul>
 			</Group>
+
+			{picking && <ShapePicker chord={picking} settings={settings} update={update} onClose={() => setPicking(null)} />}
 
 			<Group header="Tempo">
 				<div className="row tempo">
@@ -303,14 +313,50 @@ function PracticeTab({
 	);
 }
 
-const GROUPS = [...new Set(Object.values(QUALITIES).map((q) => q.group))];
+/** Bottom sheet listing every shape of a chord. A native dialog gives focus trapping and Esc to close. */
+function ShapePicker({ chord, settings, update, onClose }: { chord: Chord; settings: Settings; update: Update; onClose: () => void }) {
+	const ref = useRef<HTMLDialogElement>(null);
+	const current = shapeOf(chord, settings.shapes);
+	useEffect(() => {
+		ref.current?.showModal();
+		ref.current?.focus(); // the sheet itself, announced by its title, rather than a ringed Done button
+	}, []);
+	const pick = (i: number) => {
+		update((s) => ({ shapes: { ...s.shapes, [chord.id]: i } }));
+		ref.current?.close();
+	};
+
+	return (
+		<dialog ref={ref} className="sheet" tabIndex={-1} aria-labelledby="shape-title" onClose={onClose} onClick={(e) => e.target === ref.current && ref.current.close()}>
+			<header className="sheet-bar">
+				<h2 id="shape-title">{chord.name} shapes</h2>
+				<button type="button" className="text-button" onClick={() => ref.current?.close()}>
+					Done
+				</button>
+			</header>
+			<div className="chord-grid">
+				{chord.shapes.map((shape, i) => (
+					<button key={i} type="button" className="chord-card" aria-pressed={shape === current} onClick={() => pick(i)}>
+						<span className="chord-card-name">Shape {i + 1}</span>
+						<ChordDiagram name={`${chord.name} shape ${i + 1}`} shape={shape} lefty={settings.lefty} size={96} />
+						{shape === current && (
+							<span className="badge" aria-hidden>
+								<Icon name="check" size={14} />
+							</span>
+						)}
+					</button>
+				))}
+			</div>
+		</dialog>
+	);
+}
 
 function LibraryTab({ settings, update }: { settings: Settings; update: Update }) {
 	const [query, setQuery] = useState('');
 	const groups = useMemo(() => {
 		const q = query.trim().toLowerCase();
 		const matches = allChords.filter((c) => c.name.toLowerCase().includes(q));
-		return GROUPS.map((name) => [name, matches.filter((c) => QUALITIES[c.quality].group === name)] as const).filter(([, list]) => list.length);
+		return GROUPS.map((name) => [name, matches.filter((c) => groupOf(c) === name)] as const).filter(([, list]) => list.length);
 	}, [query]);
 	const toggle = (id: number) =>
 		update((s) => ({ chordIds: s.chordIds.includes(id) ? s.chordIds.filter((x) => x !== id) : [...s.chordIds, id] }));
@@ -335,7 +381,7 @@ function LibraryTab({ settings, update }: { settings: Settings; update: Update }
 							return (
 								<button key={c.id} type="button" className="chord-card" aria-pressed={on} aria-label={c.name} onClick={() => toggle(c.id)}>
 									<span className="chord-card-name">{c.name}</span>
-									<ChordDiagram chord={c} lefty={settings.lefty} size={96} />
+									<ChordDiagram name={c.name} shape={shapeOf(c, settings.shapes)} lefty={settings.lefty} size={96} />
 									{on && (
 										<span className="badge" aria-hidden>
 											<Icon name="check" size={14} />
@@ -487,7 +533,16 @@ function SettingsTab({ settings, update, onReset }: { settings: Settings; update
 					<Icon name="sound" size={18} />
 				</div>
 			</Group>
-			<Group footer="Guitar Practice 2.0">
+			<Group
+				footer={
+					<>
+						Guitar Practice 2.0 · Chord shapes from{' '}
+						<a href="https://openguitarchords.com" target="_blank" rel="noopener">
+							Open Guitar Chords
+						</a>
+					</>
+				}
+			>
 				<button
 					type="button"
 					className="row destructive"

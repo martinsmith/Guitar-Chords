@@ -13,7 +13,8 @@
     "start": "node dist/server/entry.mjs",
     "check": "astro check",
     "test": "node --test src/lib/*.test.ts",
-    "astro": "astro"
+    "astro": "astro",
+    "import-chords": "node scripts/import-chords.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.6",

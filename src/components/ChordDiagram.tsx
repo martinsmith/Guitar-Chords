@@ -1,4 +1,4 @@
-import type { Chord } from '../lib/chords.ts';
+import { barreFinger, type Shape } from '../lib/chords.ts';
 
 const FRETS = 5;
 const W = 100; // string span
@@ -6,6 +6,7 @@ const H = 120; // fret span
 const PAD = 14;
 const TOP = 22;
 const R = 8.5; // finger dot radius
+const SIDE = 9; // room beside the grid for the base-fret label, clear of a barre
 const FINGERS = ['', 'index', 'middle', 'ring', 'little'];
 const STRINGS = ['low E', 'A', 'D', 'G', 'B', 'high E'];
 
@@ -35,29 +36,30 @@ export function FretboardDefs() {
 }
 
 /** Right-handed diagrams put low E on the left; left-handed mirrors the strings but not the labels. */
-export function ChordDiagram({ chord, lefty, size = 160 }: { chord: Chord; lefty: boolean; size?: number }) {
-	const { frets, fingers, baseFret, barres } = chord;
+export function ChordDiagram({ name, shape, lefty, size = 160 }: { name: string; shape: Shape; lefty: boolean; size?: number }) {
+	const { frets, fingers, baseFret, barres } = shape;
 	const x = (s: number) => stringX(s, lefty);
 	const y = (fret: number) => fretY(fret - baseFret + 0.5);
-	const underBarre = (s: number) => barres.some((b) => b.fret === frets[s] && s >= b.from && s <= b.to && fingers[s] === fingers[b.from]);
+	const held = barres.map((b) => barreFinger(shape, b));
+	const underBarre = (s: number) => barres.some((b, i) => b.fret === frets[s] && s >= b.from && s <= b.to && fingers[s] === held[i]);
 	const label = frets
 		.map((f, s) => `${STRINGS[s]} ${f === null ? 'muted' : f === 0 ? 'open' : `fret ${f}${fingers[s] ? `, ${FINGERS[fingers[s]]} finger` : ''}`}`)
 		.join('; ');
-	const barreLabel = barres.map((b) => `; ${FINGERS[fingers[b.from]] || 'one'} finger barres fret ${b.fret} from ${STRINGS[b.from]} to ${STRINGS[b.to]}`).join('');
+	const barreLabel = barres.map((b, i) => `; ${FINGERS[held[i]] || 'one'} finger barres fret ${b.fret} from ${STRINGS[b.from]} to ${STRINGS[b.to]}`).join('');
 
 	return (
 		<svg
 			className="diagram"
-			viewBox={`0 0 ${W + PAD * 2} ${H + TOP + 8}`}
+			viewBox={`${-SIDE} 0 ${W + PAD * 2 + SIDE * 2} ${H + TOP + 8}`}
 			width={size}
 			role="img"
-			aria-label={`${chord.name} chord${lefty ? ', left-handed' : ''}: ${label}${barreLabel}`}
+			aria-label={`${name} chord${lefty ? ', left-handed' : ''}: ${label}${barreLabel}`}
 		>
 			<use href={`#${boardId(lefty)}`} />
 			{baseFret === 1 ? (
 				<rect x={PAD} y={TOP - 3} width={W} height={4} rx={1.5} className="nut" />
 			) : (
-				<text x={lefty ? PAD + W + 5 : PAD - 5} y={y(baseFret)} className={`base-fret ${lefty ? 'lefty' : ''}`}>
+				<text x={lefty ? PAD + W + R + 2 : PAD - R - 2} y={y(baseFret)} className={`base-fret ${lefty ? 'lefty' : ''}`}>
 					{baseFret}
 				</text>
 			)}
@@ -66,7 +68,7 @@ export function ChordDiagram({ chord, lefty, size = 160 }: { chord: Chord; lefty
 				return (
 					<g key={`b${i}`}>
 						<rect x={x1 - R} y={y(b.fret) - R} width={x2 - x1 + R * 2} height={R * 2} rx={R} className="dot" />
-						<text x={(x1 + x2) / 2} y={y(b.fret)} className="finger">{fingers[b.from] || ''}</text>
+						<text x={(x1 + x2) / 2} y={y(b.fret)} className="finger">{held[i] || ''}</text>
 					</g>
 				);
 			})}

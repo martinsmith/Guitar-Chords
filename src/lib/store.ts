@@ -2,6 +2,8 @@ export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings {
 	chordIds: number[];
+	/** Chord id -> index of the shape picked for it; missing means the default shape. */
+	shapes: Record<number, number>;
 	bpm: number;
 	beatsPerChord: number;
 	bars: number;
@@ -28,6 +30,7 @@ export const BARS = [10, 20, 30, 50, 100];
 
 export const defaults: Settings = {
 	chordIds: [1, 4, 6], // A, D, E
+	shapes: {},
 	bpm: 90,
 	beatsPerChord: 4,
 	bars: 20,

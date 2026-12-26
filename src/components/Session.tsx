@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ClickTrack } from '../lib/audio.ts';
-import type { Chord } from '../lib/chords.ts';
+import { shapeOf, type Chord } from '../lib/chords.ts';
 import { formatTime, type SessionLog, type Settings } from '../lib/store.ts';
 import { BEATS_PER_BAR, buildSequence, clickFor, positionAt, strumPatterns, totalEighths, type Position } from '../lib/timing.ts';
 import { ChordDiagram } from './ChordDiagram.tsx';
@@ -157,13 +157,13 @@ export function Session({ ctx, settings, chords, streak, leaving, onLog, onClose
 			<div className="stage">
 				<div className="now">
 					<h2 className="now-name" aria-live="assertive">{current.name}</h2>
-					<ChordDiagram chord={current} lefty={lefty} size={280} />
+					<ChordDiagram name={current.name} shape={shapeOf(current, settings.shapes)} lefty={lefty} size={280} />
 				</div>
 				{next && (
 					<div className="next" aria-label={`Next chord: ${next.name}`}>
 						<span className="secondary">Next</span>
 						<strong>{next.name}</strong>
-						<ChordDiagram chord={next} lefty={lefty} size={88} />
+						<ChordDiagram name={next.name} shape={shapeOf(next, settings.shapes)} lefty={lefty} size={88} />
 					</div>
 				)}
 			</div>
