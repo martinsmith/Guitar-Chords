@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { chordPresets, chords as allChords, type Chord } from '../lib/chords.ts';
+import { QUALITIES, chordPresets, chords as allChords, type Chord } from '../lib/chords.ts';
 import {
 	addSession,
 	BARS,
@@ -19,7 +19,7 @@ import {
 	type Theme
 } from '../lib/store.ts';
 import { BEATS_PER_BAR, strumPatterns } from '../lib/timing.ts';
-import { ChordDiagram } from './ChordDiagram.tsx';
+import { ChordDiagram, FretboardDefs } from './ChordDiagram.tsx';
 import { Session } from './Session.tsx';
 import { Group, Icon, LargeTitle, Segmented, Switch } from './ui.tsx';
 
@@ -72,6 +72,7 @@ export default function App() {
 
 	return (
 		<>
+			<FretboardDefs />
 			<main key={tab} className="screen" inert={!!audio}>
 				{tab === 'practice' && <PracticeTab settings={settings} chords={selected} update={update} onStart={start} onAdd={() => setTab('library')} />}
 				{tab === 'library' && <LibraryTab settings={settings} update={update} />}
@@ -302,27 +303,14 @@ function PracticeTab({
 	);
 }
 
-const CATEGORIES: [string, RegExp][] = [
-	['Major', /^[A-G]$/],
-	['Minor', /^[A-G]m$/],
-	['Dominant 7th', /^[A-G]7$/],
-	['Major 7th', /maj7$/],
-	['Minor 7th', /m7$/],
-	['Suspended', /sus/],
-	['Add9', /add9$/],
-	['Power chords', /5$/],
-	['6th', /6$/],
-	['Diminished', /dim$/],
-	['Augmented', /aug$/]
-];
+const GROUPS = [...new Set(Object.values(QUALITIES).map((q) => q.group))];
 
 function LibraryTab({ settings, update }: { settings: Settings; update: Update }) {
 	const [query, setQuery] = useState('');
 	const groups = useMemo(() => {
 		const q = query.trim().toLowerCase();
 		const matches = allChords.filter((c) => c.name.toLowerCase().includes(q));
-		const categoryOf = (c: Chord) => CATEGORIES.find(([, re]) => re.test(c.name))?.[0];
-		return CATEGORIES.map(([name]) => [name, matches.filter((c) => categoryOf(c) === name)] as const).filter(([, list]) => list.length);
+		return GROUPS.map((name) => [name, matches.filter((c) => QUALITIES[c.quality].group === name)] as const).filter(([, list]) => list.length);
 	}, [query]);
 	const toggle = (id: number) =>
 		update((s) => ({ chordIds: s.chordIds.includes(id) ? s.chordIds.filter((x) => x !== id) : [...s.chordIds, id] }));

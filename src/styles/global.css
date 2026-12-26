@@ -581,13 +581,20 @@ input[type='range'] {
 	fill: var(--label);
 }
 
-.diagram .fret {
-	stroke: var(--tertiary);
-	stroke-width: 1;
+.fretboard-defs {
+	position: absolute;
 }
 
-.diagram .string {
-	stroke: var(--secondary);
+.diagram .base-fret {
+	fill: var(--secondary);
+	font-size: 11px;
+	font-weight: 600;
+	text-anchor: end;
+	dominant-baseline: central;
+}
+
+.diagram .base-fret.lefty {
+	text-anchor: start;
 }
 
 .diagram .dot {

@@ -20,7 +20,9 @@ Stack: Astro 7 + React 19, Node standalone server (`@astrojs/node`), plain CSS. 
 - `src/lib/timing.ts`: beat/chord position maths, click pattern, chord order, strumming patterns
 - `src/lib/audio.ts`: click track scheduled on the Web Audio clock (the UI reads the same clock)
 - `src/lib/store.ts`: settings, history, streaks (migrates settings from the old v1 app)
-- `src/lib/chords.ts`: chord library
+- `src/lib/data/chords.json`: chord shapes (strings low E to high E, absolute frets, `null` muted, `baseFret`, barres); edit data here, not in code
+- `src/lib/chords.ts`: chord types, qualities and library groups, note maths, presets
+- `src/components/ChordDiagram.tsx`: SVG diagram; `FretboardDefs` draws the shared grid once per page
 - `src/components/`: React UI (`App.tsx` tabs, `Session.tsx` practice screen)
 - `public/sw.js`, `public/manifest.webmanifest`: offline support and install
 
